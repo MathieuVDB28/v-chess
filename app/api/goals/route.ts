@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import prisma from '../../../lib/prisma';
 import { authOptions } from '../../../pages/api/auth/[...nextauth]';
+import { checkGoalLimit } from '../../../lib/subscription/checkLimits';
 
 // GET /api/goals - Récupérer tous les goals de l'utilisateur connecté
 export async function GET(req: NextRequest) {
@@ -53,6 +54,20 @@ export async function POST(req: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: 'Utilisateur non trouvé' }, { status: 404 });
+    }
+
+    // Vérifier la limite de goals selon le plan
+    const limitCheck = await checkGoalLimit(user.id);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: limitCheck.reason,
+          upgrade: limitCheck.upgrade,
+          limit: limitCheck.limit,
+          current: limitCheck.current
+        },
+        { status: 403 }
+      );
     }
 
     const body = await req.json();

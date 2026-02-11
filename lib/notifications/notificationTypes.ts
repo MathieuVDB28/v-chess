@@ -19,6 +19,9 @@ export enum NotificationType {
   BACK_TO_TOP = 'BACK_TO_TOP',
   WINRATE_IMPROVEMENT = 'WINRATE_IMPROVEMENT',
   INACTIVITY_REMINDER = 'INACTIVITY_REMINDER',
+
+  // Reports
+  MONTHLY_REPORT_READY = 'MONTHLY_REPORT_READY',
 }
 
 export interface NotificationData {
@@ -45,13 +48,15 @@ export interface NotificationContext {
   winrate?: number;
   daysRemaining?: number;
   progressPercent?: number;
+  reportMonth?: string;
+  totalGames?: number;
 }
 
 export function buildNotification(
   type: NotificationType,
   context: NotificationContext
 ): NotificationData {
-  const { username, gameMode, rating, targetRating, streakCount, ratingChange, goalId, daysRemaining, progressPercent, winrate } = context;
+  const { username, gameMode, rating, targetRating, streakCount, ratingChange, goalId, daysRemaining, progressPercent, winrate, reportMonth, totalGames } = context;
 
   const notificationMap: Record<NotificationType, NotificationData> = {
     // Goals
@@ -189,6 +194,14 @@ export function buildNotification(
       body: `Pas de parties depuis 7 jours. Une petite partie en ${gameMode} ?`,
       icon: '/icons/icon-192x192.png',
       tag: 'inactivity',
+      data: { url: `/chesscom/user/${username}/stats` },
+    },
+
+    [NotificationType.MONTHLY_REPORT_READY]: {
+      title: '📊 Rapport mensuel prêt !',
+      body: `Votre rapport de ${reportMonth} est disponible. ${totalGames} parties analysées.`,
+      icon: '/icons/icon-192x192.png',
+      tag: 'monthly-report',
       data: { url: `/chesscom/user/${username}/stats` },
     },
   };

@@ -23,6 +23,16 @@ model User {
   pushSubscriptions      PushSubscription[]
   notificationSettings   UserNotificationSettings?
   notificationLogs       NotificationLog[]
+  subscription           Subscription?
+  usageQuota             UsageQuota?
+  aiAnalyses             AIAnalysis[]
+  openingRepertoires     OpeningRepertoire[]
+  openingLines           OpeningLine[]
+  openingFlashcards      OpeningFlashcard[]
+  opponentPreps          OpponentPrep[]
+  skillAssessment        SkillAssessment?
+  curriculumProgress     CurriculumProgress?
+  monthlyReports         MonthlyReport[]
 }
 
 model Account {
@@ -133,4 +143,200 @@ model NotificationLog {
   @@index([userId])
   @@index([type])
   @@index([sentAt])
+}
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                 String    @default("free") // free, pro, ultimate
+  status               String    @default("trialing") // trialing, active, canceled, past_due
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  stripePriceId        String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
+  @@index([plan])
+}
+
+model UsageQuota {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiAnalysesUsed  Int      @default(0)
+  aiAnalysesReset DateTime @default(now())
+  pdfReportsUsed  Int      @default(0)
+  pdfReportsReset DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AIAnalysis {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // "style" | "insights" | "training_plan"
+  content   Json     // Analysis results
+  metadata  Json?    // Source data (games count, date range, etc.)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model OpeningRepertoire {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  color     String   // "white" | "black"
+  tree      Json     // OpeningTreeNode (full tree as JSON)
+  metadata  Json?    // { gamesAnalyzed, dateRange, lastUpdated }
+  lines     OpeningLine[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, color])
+  @@index([userId])
+}
+
+model OpeningLine {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repertoireId  String
+  repertoire    OpeningRepertoire @relation(fields: [repertoireId], references: [id], onDelete: Cascade)
+  eco           String
+  name          String
+  color         String   // "white" | "black"
+  moves         String   // "1.e4 c5 2.Nf3 d6 ..."
+  depth         Int
+  stats         Json     // { games, wins, losses, draws, winrate, avgOpponentRating }
+  isMainLine    Boolean  @default(false)
+  flashcard     OpeningFlashcard?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([repertoireId])
+  @@index([eco])
+}
+
+model OpeningFlashcard {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  openingLineId   String    @unique
+  openingLine     OpeningLine @relation(fields: [openingLineId], references: [id], onDelete: Cascade)
+  easinessFactor  Float     @default(2.5)
+  interval        Int       @default(1)
+  repetitions     Int       @default(0)
+  nextReviewDate  DateTime  @default(now())
+  lastReviewDate  DateTime?
+  totalReviews    Int       @default(0)
+  correctReviews  Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([userId, nextReviewDate])
+}
+
+model OpponentPrep {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opponentName   String
+  analysis       Json     // OpponentPrepAnalysis
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@unique([userId, opponentName])
+}
+
+// ============ Curriculum & Skill Assessment ============
+
+model SkillAssessment {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Scores by category (0-100)
+  tacticsScore       Int
+  endgameScore       Int
+  strategyScore      Int
+  openingScore       Int
+  calculationScore   Int
+  patternScore       Int
+
+  // Overall estimated ELO from assessment
+  estimatedElo       Int
+
+  // Detailed results
+  answers            Json     // Array of { puzzleId, correct, timeSpent, category }
+
+  // Derived skill profile
+  skillProfile       Json     // { strengths: [], weaknesses: [], recommendations: [] }
+
+  // Metadata
+  totalQuestions     Int
+  correctAnswers     Int
+  avgTimePerQuestion Float    // in seconds
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model CurriculumProgress {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Current curriculum info
+  currentElo         Int      // Starting ELO when curriculum was generated
+  targetElo          Int      // Target ELO for the curriculum
+  eloBracket         String   // e.g., "1200-1400"
+
+  // Progress tracking
+  currentWeek        Int      @default(1)
+  totalWeeks         Int
+  startedAt          DateTime @default(now())
+
+  // Completion data (stored as JSON for flexibility)
+  weekProgress       Json     // { [weekNumber]: { lessons: { [lessonId]: completed }, completedAt?: Date } }
+
+  // AI-generated adjustments
+  adjustments        Json?    // AI recommendations based on progress
+  lastAdjustmentAt   DateTime?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// ============ Monthly Reports ============
+
+model MonthlyReport {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month     Int      // 1-12
+  year      Int
+  data      Json     // MonthlyReportData
+  aiSummary Json?    // AI-generated insights
+  status    String   @default("completed") // generating, completed, failed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, month, year])
+  @@index([userId])
 }

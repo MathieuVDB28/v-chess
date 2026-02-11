@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {useParams, usePathname} from 'next/navigation'
-import {User, Reports, ArcheryMatch, TriangleFlag, UserCircle, Menu, HelpCircleSolid} from 'iconoir-react'
+import {User, Reports, ArcheryMatch, TriangleFlag, UserCircle, Menu, HelpCircleSolid, Brain, Book, GraduationCap} from 'iconoir-react'
 import {useSession} from "next-auth/react";
 import {useState, useEffect} from 'react';
 
@@ -96,6 +96,27 @@ export default function Sidebar() {
                           onClick={closeSidebar}>
                         <Reports/>
                         <span>Stats</span>
+                    </Link>
+
+                    <Link href={`/${platform}/user/${username}/insights`}
+                          className={`${pathname === `/${platform}/user/${username}/insights` ? 'text-purple-500' : ''} flex items-center space-x-3 p-2 hover:text-purple-500 rounded`}
+                          onClick={closeSidebar}>
+                        <Brain/>
+                        <span>AI Coach</span>
+                    </Link>
+
+                    <Link href={`/${platform}/user/${username}/openings`}
+                          className={`${pathname === `/${platform}/user/${username}/openings` ? 'text-emerald-400' : ''} flex items-center space-x-3 p-2 hover:text-emerald-400 rounded`}
+                          onClick={closeSidebar}>
+                        <Book/>
+                        <span>Openings</span>
+                    </Link>
+
+                    <Link href={`/${platform}/user/${username}/curriculum`}
+                          className={`${pathname === `/${platform}/user/${username}/curriculum` ? 'text-cyan-400' : ''} flex items-center space-x-3 p-2 hover:text-cyan-400 rounded`}
+                          onClick={closeSidebar}>
+                        <GraduationCap/>
+                        <span>Curriculum</span>
                     </Link>
                 </nav>
 

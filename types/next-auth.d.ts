@@ -7,6 +7,9 @@ declare module "next-auth" {
         image?: string;
         chesscom_username?: string;
         lichess_username?: string;
+        plan?: string;
+        subscriptionStatus?: string;
+        trialEnd?: string | null;
     }
 
     interface Session {
@@ -18,5 +21,8 @@ declare module "next-auth/jwt" {
     interface JWT {
         id: string;
         chesscom_username?: string;
+        plan?: string;
+        subscriptionStatus?: string;
+        trialEnd?: string | null;
     }
 }

@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import bcrypt from "bcryptjs";
 import prisma from "../../../lib/prisma";
+import { calculateTrialEnd } from "../../../lib/subscription/getSubscription";
 
 export default async function handler(
     req: NextApiRequest,
@@ -46,6 +47,25 @@ export default async function handler(
                 password: hashedPassword,
                 chesscom_username: chesscom_username || "",
                 lichess_username: lichess_username || ""
+            },
+        });
+
+        // Créer l'abonnement avec période d'essai PRO de 14 jours
+        const trialEnd = calculateTrialEnd();
+        await prisma.subscription.create({
+            data: {
+                userId: user.id,
+                plan: 'free',
+                status: 'trialing',
+                trialStart: new Date(),
+                trialEnd: trialEnd,
+            },
+        });
+
+        // Créer le quota d'utilisation
+        await prisma.usageQuota.create({
+            data: {
+                userId: user.id,
             },
         });
 

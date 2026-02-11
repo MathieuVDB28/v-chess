@@ -1,11 +1,15 @@
 'use client'
 
 import { useSession, signOut } from 'next-auth/react'
-import { useState } from 'react'
-import { Mail, Lock, User, LogOut, FloppyDisk, Trophy } from 'iconoir-react'
+import { useState, useEffect, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Mail, Lock, User, LogOut, FloppyDisk, Trophy, CheckCircle } from 'iconoir-react'
+import SubscriptionCard from '@/components/SubscriptionCard'
+import { PlanType } from '@/lib/plans'
 
-export default function Account() {
+function AccountContent() {
     const { data: session, status } = useSession()
+    const searchParams = useSearchParams()
     const [userData, setUserData] = useState({
         email: session?.user?.email || '',
         chesscom_username: session?.user?.chesscom_username || '',
@@ -19,6 +23,44 @@ export default function Account() {
     const [isLoading, setIsLoading] = useState(false)
     const [focusedField, setFocusedField] = useState<string | null>(null)
     const [success, setSuccess] = useState('')
+
+    // Subscription state
+    const [subscription, setSubscription] = useState<{
+        plan: PlanType;
+        status: string;
+        isTrialing: boolean;
+        trialDaysRemaining: number | null;
+        currentPeriodEnd: string | null;
+        cancelAtPeriodEnd: boolean;
+        hasStripeSubscription: boolean;
+    } | null>(null)
+
+    const paymentSuccess = searchParams?.get('success')
+
+    useEffect(() => {
+        if (session?.user) {
+            fetchSubscription()
+        }
+    }, [session])
+
+    useEffect(() => {
+        if (paymentSuccess === 'true') {
+            setSuccess('Paiement réussi ! Votre abonnement est maintenant actif.')
+            setTimeout(() => setSuccess(''), 5000)
+        }
+    }, [paymentSuccess])
+
+    const fetchSubscription = async () => {
+        try {
+            const res = await fetch('/api/subscription')
+            if (res.ok) {
+                const data = await res.json()
+                setSubscription(data)
+            }
+        } catch (error) {
+            console.error('Error fetching subscription:', error)
+        }
+    }
 
     const handleProfileSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -210,6 +252,21 @@ export default function Account() {
                     </div>
                 </div>
 
+                {/* Subscription Section */}
+                {subscription && (
+                    <div className="mb-8 animate-in fade-in slide-in-from-bottom duration-700 delay-200">
+                        <SubscriptionCard
+                            plan={subscription.plan}
+                            status={subscription.status}
+                            isTrialing={subscription.isTrialing}
+                            trialDaysRemaining={subscription.trialDaysRemaining}
+                            currentPeriodEnd={subscription.currentPeriodEnd}
+                            cancelAtPeriodEnd={subscription.cancelAtPeriodEnd}
+                            hasStripeSubscription={subscription.hasStripeSubscription}
+                        />
+                    </div>
+                )}
+
                 {/* Password Section */}
                 <div className="mb-8 animate-in fade-in slide-in-from-bottom duration-700 delay-300">
                     <div className="bg-card/50 backdrop-blur-sm border border-primary/10 rounded-2xl p-8 hover:border-primary/20 transition-all duration-300">
@@ -347,5 +404,17 @@ export default function Account() {
                 </div>
             </div>
         </div>
+    )
+}
+
+export default function Account() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+            </div>
+        }>
+            <AccountContent />
+        </Suspense>
     )
 }

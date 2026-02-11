@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import prisma from "../../../lib/prisma";
+import { getEffectivePlan } from "../../../lib/subscription/getSubscription";
 
 export const authOptions: NextAuthOptions = {
     adapter: PrismaAdapter(prisma),
@@ -18,9 +19,10 @@ export const authOptions: NextAuthOptions = {
                     throw new Error("Email et mot de passe requis");
                 }
 
-                // Recherche de l'utilisateur par email
+                // Recherche de l'utilisateur par email avec subscription
                 const user = await prisma.user.findUnique({
-                    where: { email: credentials.email }
+                    where: { email: credentials.email },
+                    include: { subscription: true }
                 });
 
                 // Vérifier si l'utilisateur existe
@@ -38,13 +40,18 @@ export const authOptions: NextAuthOptions = {
                     throw new Error("Mot de passe incorrect");
                 }
 
+                // Calculer le plan effectif
+                const effectivePlan = getEffectivePlan(user.subscription);
+
                 // Si tout est correct, retourner l'utilisateur (sans le mot de passe)
-                // Utiliser undefined au lieu de null pour la propriété image
                 return {
                     id: user.id,
                     email: user.email,
                     image: user.image || undefined,
                     chesscom_username: user.chesscom_username,
+                    plan: effectivePlan,
+                    subscriptionStatus: user.subscription?.status || 'none',
+                    trialEnd: user.subscription?.trialEnd?.toISOString() || null,
                 };
             },
         }),
@@ -64,6 +71,9 @@ export const authOptions: NextAuthOptions = {
             if (user) {
                 token.id = user.id;
                 token.chesscom_username = user.chesscom_username;
+                token.plan = user.plan;
+                token.subscriptionStatus = user.subscriptionStatus;
+                token.trialEnd = user.trialEnd;
             }
             return token;
         },
@@ -71,6 +81,9 @@ export const authOptions: NextAuthOptions = {
             if (session.user) {
                 session.user.id = token.id as string;
                 session.user.chesscom_username = token.chesscom_username as string;
+                session.user.plan = token.plan as string;
+                session.user.subscriptionStatus = token.subscriptionStatus as string;
+                session.user.trialEnd = token.trialEnd as string | null;
             }
             return session;
         },
