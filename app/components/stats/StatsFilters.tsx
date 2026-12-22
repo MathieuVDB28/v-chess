@@ -1,6 +1,5 @@
-'use client';
-
-import { Calendar, Download } from 'iconoir-react';
+import { Download } from 'iconoir-react';
+import { Segmented } from '@/app/components/ui';
 import type { TimeFilter, GameMode } from '@/types/stats';
 
 const TIME_FILTERS: { value: TimeFilter; label: string }[] = [
@@ -12,11 +11,11 @@ const TIME_FILTERS: { value: TimeFilter; label: string }[] = [
   { value: 'all', label: 'Tout' },
 ];
 
-const GAME_MODES: { value: GameMode; label: string; color: string }[] = [
-  { value: 'bullet', label: 'Bullet', color: '#ef4444' },
-  { value: 'blitz', label: 'Blitz', color: '#f59e0b' },
-  { value: 'rapid', label: 'Rapid', color: '#3b82f6' },
-  { value: 'daily', label: 'Daily', color: '#8b5cf6' },
+const GAME_MODES: { value: GameMode; label: string }[] = [
+  { value: 'bullet', label: 'Bullet' },
+  { value: 'blitz', label: 'Blitz' },
+  { value: 'rapid', label: 'Rapid' },
+  { value: 'daily', label: 'Daily' },
 ];
 
 interface StatsFiltersProps {
@@ -27,8 +26,6 @@ interface StatsFiltersProps {
   onExport: () => void;
 }
 
-export { TIME_FILTERS, GAME_MODES };
-
 export default function StatsFilters({
   timeFilter,
   setTimeFilter,
@@ -37,64 +34,13 @@ export default function StatsFilters({
   onExport,
 }: StatsFiltersProps) {
   return (
-    <div className="bg-card/50 backdrop-blur-sm border border-primary/10 rounded-xl p-6 mb-8">
-      <div className="flex items-center gap-2 mb-4">
-        <Calendar className="w-5 h-5 text-primary" />
-        <h2 className="text-xl font-bold text-foreground">Filtres</h2>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Time Filter */}
-        <div>
-          <label className="text-sm text-foreground/60 mb-2 block">Periode</label>
-          <div className="flex flex-wrap gap-2">
-            {TIME_FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                onClick={() => setTimeFilter(filter.value)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                  timeFilter === filter.value
-                    ? 'bg-primary text-background'
-                    : 'bg-background/50 text-foreground/60 hover:bg-background hover:text-foreground'
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Game Mode Filter */}
-        <div>
-          <label className="text-sm text-foreground/60 mb-2 block">Mode de jeu</label>
-          <div className="flex flex-wrap gap-2">
-            {GAME_MODES.map((mode) => (
-              <button
-                key={mode.value}
-                onClick={() => setGameModeFilter(mode.value)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                  gameModeFilter === mode.value
-                    ? 'bg-primary text-background'
-                    : 'bg-background/50 text-foreground/60 hover:bg-background hover:text-foreground'
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Export Button */}
-      <div className="mt-4 flex justify-end">
-        <button
-          onClick={onExport}
-          className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary hover:bg-primary/20 rounded-lg transition-colors"
-        >
-          <Download className="w-4 h-4" />
-          <span className="text-sm font-medium">Exporter les donnees</span>
-        </button>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <Segmented label="Période" options={TIME_FILTERS} value={timeFilter} onChange={setTimeFilter} />
+      <Segmented label="Cadence" options={GAME_MODES} value={gameModeFilter} onChange={setGameModeFilter} />
+      <button type="button" className="btn" onClick={onExport}>
+        <Download className="h-5 w-5" />
+        Exporter en CSV
+      </button>
     </div>
   );
 }

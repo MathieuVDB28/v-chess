@@ -13,16 +13,39 @@ export default withPWA({
   publicExcludes: ['!robots.txt', '!sitemap.xml'],
   runtimeCaching: [
     {
-      urlPattern: /^https:\/\/api\.chess\.com\/.*/i,
+      // Archives d'au moins deux mois : elles ne changent plus, le cache suffit
+      urlPattern: ({ url }) => {
+        const match = url.hostname === 'api.chess.com' && url.pathname.match(/\/games\/(\d{4})\/(\d{2})$/);
+        if (!match) return false;
+        const now = new Date();
+        const age = (now.getUTCFullYear() - Number(match[1])) * 12 + now.getUTCMonth() + 1 - Number(match[2]);
+        return age >= 2;
+      },
       handler: 'CacheFirst',
       options: {
-        cacheName: 'chesscom-api',
+        cacheName: 'chesscom-archives',
+        expiration: {
+          maxEntries: 240,
+          maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
+        },
+        cacheableResponse: {
+          statuses: [200],
+        },
+      },
+    },
+    {
+      // Profil, stats et parties récentes : le réseau d'abord, le cache seulement hors ligne
+      urlPattern: /^https:\/\/api\.chess\.com\/.*/i,
+      handler: 'NetworkFirst',
+      options: {
+        cacheName: 'chesscom-live',
+        networkTimeoutSeconds: 10,
         expiration: {
           maxEntries: 100,
           maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
         },
         cacheableResponse: {
-          statuses: [0, 200],
+          statuses: [200],
         },
       },
     },

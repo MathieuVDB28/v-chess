@@ -1,18 +1,5 @@
-import Sidebar from '@/app/components/Sidebar'
-import Navbar from '@/app/components/NavbarUser'
-import Footer from '@/app/components/Footer'
+import AppShell from '@/app/components/AppShell';
 
-export default function UserLayout({ children }) {
-    return (
-        <div className="flex overflow-hidden min-h-screen">
-            <Sidebar className="fixed h-screen w-64" />
-            <div className="flex flex-col w-full lg:ml-64">
-                <Navbar />
-                <main className="flex-grow overflow-auto">
-                    {children}
-                </main>
-                <Footer />
-            </div>
-        </div>
-    );
+export default function AppLayout({ children }) {
+    return <AppShell>{children}</AppShell>;
 }

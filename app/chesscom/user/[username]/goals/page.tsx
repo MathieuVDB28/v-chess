@@ -1,619 +1,366 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { useCachedFetch } from '@/hooks/useCachedFetch';
-import { useGoalsOffline } from '@/hooks/useGoalsOffline';
-import { SyncStatusBadge } from '@/components/SyncStatusBadge';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  ReferenceLine,
-} from 'recharts';
-import {
-  TriangleFlag,
-  Calendar,
-  Trophy,
-  Plus,
-  Trash,
-  GraphUp,
-  Clock,
-  CheckCircle,
-  WarningCircle,
-} from 'iconoir-react';
 import dayjs from 'dayjs';
-import 'dayjs/locale/fr';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { Check, Plus, Trash } from 'iconoir-react';
+import { Area, ComposedChart, CartesianGrid, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { SyncStatusBadge } from '@/components/SyncStatusBadge';
+import { useCachedFetch } from '@/hooks/useCachedFetch';
+import { useGoalsOffline, type Goal } from '@/hooks/useGoalsOffline';
+import { Dialog, Loading, Notice, PageHead, Panel, Segmented } from '@/app/components/ui';
+import { grid, margin, ratingAxis, timeAxis, tooltip } from '@/app/components/ui/charts';
+import { TimeClassIcon } from '@/app/components/ui/games';
+import { TIME_CLASSES, dailyLast, fetchRecentGames, formatDate, playerUrl, signed, type PlayedGame } from '@/lib/chess/games';
 
-dayjs.locale('fr');
+type PlayerStats = Record<string, { last?: { rating: number } } | undefined>;
+type Draft = Pick<Goal, 'gameMode' | 'startRating' | 'targetRating' | 'targetDate'>;
 
-interface Goal {
-  id: string;
-  gameMode: string;
-  startRating: number;
-  targetRating: number;
-  targetDate: string;
-  status: string;
-  createdAt: string;
-  syncStatus?: 'synced' | 'pending' | 'failed';
+const DAY = 24 * 60 * 60 * 1000;
+const MODES = Object.entries(TIME_CLASSES).map(([value, label]) => ({ value, label }));
+
+function project(goal: Goal, current: number) {
+  const from = new Date(goal.createdAt).getTime();
+  const to = new Date(goal.targetDate).getTime();
+  const elapsed = Math.min(1, Math.max(0, (Date.now() - from) / (to - from || 1)));
+  const gain = goal.targetRating - goal.startRating;
+  return {
+    from,
+    to,
+    expected: Math.round(goal.startRating + gain * elapsed),
+    elapsed: elapsed * 100,
+    progress: Math.min(100, Math.max(0, ((current - goal.startRating) / (gain || 1)) * 100)),
+    daysLeft: Math.max(0, Math.ceil((to - Date.now()) / DAY)),
+    daysTotal: Math.max(1, Math.round((to - from) / DAY)),
+  };
 }
 
-interface PlayerStats {
-  chess_bullet?: { last?: { rating: number } };
-  chess_blitz?: { last?: { rating: number } };
-  chess_rapid?: { last?: { rating: number } };
-  chess_daily?: { last?: { rating: number } };
-}
-
-type GameMode = 'bullet' | 'blitz' | 'rapid' | 'daily';
-
-const GAME_MODES: { value: GameMode; label: string; color: string }[] = [
-  { value: 'bullet', label: 'Bullet', color: '#ef4444' },
-  { value: 'blitz', label: 'Blitz', color: '#f59e0b' },
-  { value: 'rapid', label: 'Rapid', color: '#3b82f6' },
-  { value: 'daily', label: 'Daily', color: '#8b5cf6' },
-];
-
-export default function GoalsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const username = params?.username as string;
-  const { data: session } = useSession();
-
-  // Use offline-capable hooks
-  const { goals, loading: goalsLoading, error: goalsError, createGoal, updateGoal, deleteGoal } = useGoalsOffline();
-  const { data: playerStats, loading: statsLoading, error: statsError } = useCachedFetch<PlayerStats>(
-    username ? `https://api.chess.com/pub/player/${username}/stats` : null,
-    username,
-    { platform: 'chesscom', cacheMaxAge: 1000 * 60 * 60 * 24 } // 24 hours
+function Track({ goal, current }: { goal: Goal; current: number }) {
+  const { expected, elapsed, progress } = project(goal, current);
+  const position =
+    elapsed > 78 ? { right: 0 } : elapsed < 22 ? { left: 0 } : { left: `${elapsed}%`, transform: 'translateX(-50%)' };
+  return (
+    <div className="track" role="img" aria-label={`Elo actuel ${current}, repère du jour ${expected}, objectif ${goal.targetRating}`}>
+      <span className="track-fill" style={{ width: `${progress}%` }} />
+      <span className="track-mark" style={{ left: `${elapsed}%` }} />
+      <span className="track-label !text-foreground" style={{ bottom: 24, ...position }}>Aujourd&apos;hui, vise {expected}</span>
+      <span className="track-label" style={{ top: 22, left: 0 }}>Départ {goal.startRating}</span>
+      <span className="track-label" style={{ top: 22, right: 0 }}>Objectif {goal.targetRating}</span>
+    </div>
   );
+}
 
-  const loading = goalsLoading || statsLoading;
-  const error = goalsError?.message || statsError?.message || null;
-  const [showCreateModal, setShowCreateModal] = useState(false);
+interface Point {
+  date: number;
+  rating?: number;
+  pace?: number;
+}
 
-  // Form state
-  const [selectedGameMode, setSelectedGameMode] = useState<GameMode>('blitz');
-  const [startRating, setStartRating] = useState<number>(0);
-  const [targetRating, setTargetRating] = useState<number>(0);
-  const [targetDate, setTargetDate] = useState<dayjs.Dayjs | null>(dayjs().add(3, 'month'));
-  const [creating, setCreating] = useState(false);
+const GoalTooltip = tooltip<Point>((point) => (
+  <>
+    {point.rating !== undefined && <b>{point.rating} Elo</b>}
+    {point.rating === undefined && point.pace !== undefined && <b>{point.pace} prévus</b>}
+    <br />
+    {formatDate(point.date)}
+  </>
+));
 
-  // Check if viewing own goals
-  const isOwnGoals =
-    session?.user?.chesscom_username?.toLowerCase() === username?.toLowerCase();
+function GoalCard({
+  goal,
+  current,
+  games,
+  onDone,
+  onDelete,
+}: {
+  goal: Goal;
+  current: number;
+  games: PlayedGame[];
+  onDone: () => void;
+  onDelete: () => void;
+}) {
+  const { from, to, expected, daysLeft, daysTotal } = project(goal, current);
+  const gap = current - expected;
+  const label = TIME_CLASSES[goal.gameMode] ?? goal.gameMode;
 
-  // Set default ratings when stats load
-  useEffect(() => {
-    if (playerStats) {
-      const blitzRating = playerStats.chess_blitz?.last?.rating || 1000;
-      setStartRating(blitzRating);
-      setTargetRating(blitzRating + 100);
-    }
-  }, [playerStats]);
+  const points = useMemo<Point[]>(() => {
+    const played = games
+      .filter((game) => game.timeClass === goal.gameMode && game.endTime > from)
+      .map((game) => ({ date: game.endTime, rating: game.rating }));
+    return [
+      { date: from, rating: goal.startRating, pace: goal.startRating },
+      ...dailyLast(played),
+      { date: Math.min(Date.now(), to), rating: current },
+      { date: to, pace: goal.targetRating },
+    ].sort((a, b) => a.date - b.date);
+  }, [games, goal, from, to, current]);
 
-  // Update start rating when game mode changes
-  useEffect(() => {
-    if (playerStats) {
-      const modeKey = `chess_${selectedGameMode}` as keyof PlayerStats;
-      const currentRating = playerStats[modeKey]?.last?.rating || 1000;
-      setStartRating(currentRating);
-      setTargetRating(currentRating + 100);
-    }
-  }, [selectedGameMode, playerStats]);
+  return (
+    <section className="panel">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <TimeClassIcon timeClass={goal.gameMode} />
+          <h2 className="heading">{label}, atteindre {goal.targetRating}</h2>
+          <span className={`badge ${gap >= 0 ? 'badge-good' : 'badge-warn'}`}>
+            {gap === 0 ? 'Dans le rythme' : gap > 0 ? `${gap} points d'avance` : `${-gap} points de retard`}
+          </span>
+          {goal.syncStatus && goal.syncStatus !== 'synced' && <SyncStatusBadge status={goal.syncStatus} />}
+        </div>
+        <div className="flex gap-2">
+          <button type="button" className="btn" onClick={onDone}><Check className="h-5 w-5" />Terminé</button>
+          <button type="button" className="btn btn-ghost !px-3" aria-label={`Supprimer l'objectif ${label}`} onClick={onDelete}>
+            <Trash className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
 
-  const handleCreateGoal = async () => {
-    if (!targetDate) {
-      alert('Veuillez sélectionner une date cible');
-      return;
-    }
+      <Track goal={goal} current={current} />
 
+      <dl className="facts">
+        <div><dt>Elo actuel</dt><dd>{current}</dd></div>
+        <div><dt>Progression</dt><dd>{signed(current - goal.startRating)} sur {goal.targetRating - goal.startRating}</dd></div>
+        <div><dt>Jours restants</dt><dd>{daysLeft} sur {daysTotal}</dd></div>
+        <div><dt>Date cible</dt><dd>{formatDate(goal.targetDate)}</dd></div>
+      </dl>
+
+      <div className="chart chart-small">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={points} margin={margin}>
+            <CartesianGrid {...grid} />
+            <XAxis dataKey="date" {...timeAxis(points.map((point) => point.date))} />
+            <YAxis {...ratingAxis(points.map((point) => point.rating ?? point.pace ?? goal.startRating))} />
+            <Tooltip content={<GoalTooltip />} />
+            <ReferenceLine y={goal.targetRating} stroke="hsl(var(--foreground))" strokeDasharray="2 4" />
+            <Area dataKey="rating" stroke="var(--win)" strokeWidth={2.2} fill="var(--win)" fillOpacity={0.13} connectNulls isAnimationActive={false} />
+            <Line dataKey="pace" stroke="hsl(var(--muted-foreground))" strokeWidth={2} strokeDasharray="6 5" dot={false} connectNulls isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="legend">
+        <span><i style={{ background: 'var(--win)' }} />Elo réel</span>
+        <span><i style={{ background: 'hsl(var(--muted-foreground))', height: 3, verticalAlign: 4 }} />Rythme prévu</span>
+      </div>
+    </section>
+  );
+}
+
+function NewGoalDialog({
+  ratingOf,
+  onCreate,
+  onClose,
+}: {
+  ratingOf: (mode: string) => number | undefined;
+  onCreate: (draft: Draft) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState('blitz');
+  const [start, setStart] = useState(String(ratingOf('blitz') ?? 1000));
+  const [target, setTarget] = useState(String((ratingOf('blitz') ?? 1000) + 100));
+  const [date, setDate] = useState(dayjs().add(3, 'month').format('YYYY-MM-DD'));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const gain = Number(target) - Number(start);
+  const targetDate = dayjs(`${date}T12:00`);
+  const weeks = targetDate.diff(dayjs(), 'day') / 7;
+  const valid = Number(start) > 0 && gain > 0 && weeks > 0;
+
+  const chooseMode = (value: string) => {
+    const rating = ratingOf(value) ?? 1000;
+    setMode(value);
+    setStart(String(rating));
+    setTarget(String(rating + 100));
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    setSaving(true);
+    setError(null);
     try {
-      setCreating(true);
-
-      // Use offline-capable hook
-      await createGoal({
-        gameMode: selectedGameMode,
-        startRating,
-        targetRating,
+      await onCreate({
+        gameMode: mode,
+        startRating: Number(start),
+        targetRating: Number(target),
         targetDate: targetDate.toISOString(),
       });
-
-      setShowCreateModal(false);
-
-      // Reset form
-      const modeKey = `chess_${selectedGameMode}` as keyof PlayerStats;
-      const currentRating = playerStats?.[modeKey]?.last?.rating || 1000;
-      setStartRating(currentRating);
-      setTargetRating(currentRating + 100);
-      setTargetDate(dayjs().add(3, 'month'));
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Erreur lors de la création du goal');
-    } finally {
-      setCreating(false);
+      onClose();
+    } catch {
+      setError("L'objectif n'a pas pu être enregistré. Réessaie.");
+      setSaving(false);
     }
   };
 
-  const handleDeleteGoal = async (goalId: string) => {
-    if (!confirm('Êtes-vous sûr de vouloir supprimer cet objectif ?')) {
-      return;
-    }
+  return (
+    <Dialog title="Nouvel objectif" onClose={onClose}>
+      <form className="grid gap-4" onSubmit={submit}>
+        <Segmented label="Cadence" options={MODES} value={mode} onChange={chooseMode} />
+        <div className="grid grid-cols-2 gap-3">
+          <label className="field" htmlFor="goal-start">
+            Elo de départ
+            <input id="goal-start" className="input" type="number" inputMode="numeric" value={start} onChange={(event) => setStart(event.target.value)} />
+          </label>
+          <label className="field" htmlFor="goal-target">
+            Elo à atteindre
+            <input id="goal-target" className="input" type="number" inputMode="numeric" value={target} onChange={(event) => setTarget(event.target.value)} />
+          </label>
+        </div>
+        <label className="field" htmlFor="goal-date">
+          Date cible
+          <input id="goal-date" className="input" type="date" min={dayjs().add(1, 'day').format('YYYY-MM-DD')} value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <p className="panel-tint" aria-live="polite">
+          {valid
+            ? `Il faudra gagner ${gain} points, soit ${(gain / weeks).toFixed(1).replace('.', ',')} par semaine.`
+            : "L'Elo à atteindre doit dépasser l'Elo de départ, et la date être à venir."}
+        </p>
+        {error && <p role="alert" className="text-destructive">{error}</p>}
+        <button className="btn btn-primary" disabled={!valid || saving}>{saving ? 'Création…' : "Créer l'objectif"}</button>
+      </form>
+    </Dialog>
+  );
+}
 
-    try {
-      await deleteGoal(goalId);
-    } catch (err) {
-      alert('Erreur lors de la suppression du goal');
-    }
-  };
+export default function GoalsPage() {
+  const username = useParams()?.username as string;
+  const { data: session, status } = useSession();
+  const isOwn = !!username && session?.user?.chesscom_username?.toLowerCase() === username.toLowerCase();
 
-  const handleUpdateGoalStatus = async (goalId: string, newStatus: string) => {
-    try {
-      await updateGoal(goalId, { status: newStatus });
-    } catch (err) {
-      alert('Erreur lors de la mise à jour du goal');
-    }
-  };
+  const { goals, loading: goalsLoading, error: goalsError, createGoal, updateGoal, deleteGoal } = useGoalsOffline();
+  const { data: stats, loading: statsLoading } = useCachedFetch<PlayerStats>(
+    isOwn ? `${playerUrl(username)}/stats` : null,
+    username
+  );
+  const [games, setGames] = useState<PlayedGame[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<Goal | null>(null);
 
-  // Calculate projection data for a goal
-  const calculateProjection = (goal: Goal) => {
-    const currentDate = new Date();
-    const targetDateObj = new Date(goal.targetDate);
-    const daysTotal = Math.ceil(
-      (targetDateObj.getTime() - new Date(goal.createdAt).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    const daysElapsed = Math.ceil(
-      (currentDate.getTime() - new Date(goal.createdAt).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    const daysRemaining = Math.max(
-      0,
-      Math.ceil((targetDateObj.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24))
-    );
+  const active = goals.filter((goal) => goal.status === 'active');
+  const finished = goals.filter((goal) => goal.status !== 'active');
+  const ratingOf = (mode: string) => stats?.[`chess_${mode}`]?.last?.rating;
 
-    // Get current rating for this game mode
-    const modeKey = `chess_${goal.gameMode}` as keyof PlayerStats;
-    const currentRating = playerStats?.[modeKey]?.last?.rating || goal.startRating;
-
-    const ratingDiff = goal.targetRating - goal.startRating;
-    const ratingProgress = currentRating - goal.startRating;
-    const progressPercentage = (ratingProgress / ratingDiff) * 100;
-
-    // Generate projection data
-    const data = [];
-    const steps = 20;
-
-    for (let i = 0; i <= steps; i++) {
-      const dayProgress = (i / steps) * daysTotal;
-      const projectedRating = goal.startRating + (ratingDiff * i) / steps;
-      const date = dayjs(goal.createdAt).add(dayProgress, 'day');
-
-      data.push({
-        date: date.format('DD/MM'),
-        timestamp: date.valueOf(),
-        projected: Math.round(projectedRating),
-        actual: i / steps <= daysElapsed / daysTotal ? currentRating : null,
-      });
-    }
-
-    return {
-      data,
-      currentRating,
-      daysRemaining,
-      daysTotal,
-      daysElapsed,
-      progressPercentage,
-      ratingProgress,
-      ratingDiff,
-      isOnTrack: currentRating >= goal.startRating + (ratingDiff * daysElapsed) / daysTotal,
+  // Parties jouées depuis le plus ancien objectif en cours, pour tracer la vraie courbe
+  const oldest = active.length ? Math.min(...active.map((goal) => new Date(goal.createdAt).getTime())) : null;
+  useEffect(() => {
+    if (!isOwn || oldest === null) return;
+    let cancelled = false;
+    fetchRecentGames(username, { since: oldest, maxMonths: 24 })
+      .then((list) => !cancelled && setGames(list))
+      .catch(() => {}); // hors ligne : la carte reste lisible sans l'historique
+    return () => {
+      cancelled = true;
     };
-  };
+  }, [isOwn, username, oldest]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-foreground/60">Chargement des objectifs...</p>
-        </div>
-      </div>
-    );
+  if (status === 'loading' || (isOwn && (goalsLoading || statsLoading))) {
+    return <Loading>Chargement des objectifs…</Loading>;
   }
 
-  if (error) {
+  if (!isOwn) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-500 mb-4">Erreur: {error}</p>
-          <button
-            onClick={() => router.push(`/chesscom/user/${username}`)}
-            className="bg-primary text-background px-6 py-2 rounded-lg hover:opacity-90 transition-opacity"
-          >
-            Retour au profil
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isOwnGoals) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <WarningCircle className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-          <p className="text-foreground text-lg mb-4">
-            Vous ne pouvez voir que vos propres objectifs
-          </p>
-          <button
-            onClick={() => router.push(`/chesscom/user/${username}`)}
-            className="bg-primary text-background px-6 py-2 rounded-lg hover:opacity-90 transition-opacity"
-          >
-            Retour au profil
-          </button>
-        </div>
+      <div className="page">
+        <PageHead title="Goals" />
+        <Notice
+          title="Les objectifs sont privés"
+          action={
+            session?.user?.chesscom_username ? (
+              <Link className="btn btn-primary" href={`/chesscom/user/${session.user.chesscom_username}/goals`}>Voir mes objectifs</Link>
+            ) : (
+              <Link className="btn btn-primary" href="/auth/signin">Se connecter</Link>
+            )
+          }
+        >
+          Tu ne peux voir que tes propres objectifs.
+        </Notice>
       </div>
     );
   }
 
   return (
-    <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="fr">
-      <div className="min-h-screen bg-background">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-primary/10 via-background to-background border-b border-primary/10">
-          <div className="container mx-auto px-4 py-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-3 mb-2">
-                  <TriangleFlag className="w-8 h-8 text-primary" />
-                  <h1 className="text-4xl font-bold text-foreground">Mes Objectifs</h1>
-                </div>
-                <p className="text-foreground/60">
-                  Définissez et suivez vos objectifs de progression
-                </p>
-              </div>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="flex items-center gap-2 bg-primary text-background px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
-              >
-                <Plus className="w-5 h-5" />
-                <span>Nouvel Objectif</span>
-              </button>
-            </div>
-          </div>
-        </div>
+    <div className="page">
+      <PageHead
+        title="Goals"
+        action={
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            <Plus className="h-5 w-5" />Nouvel objectif
+          </button>
+        }
+      >
+        Un Elo, une date. Le repère sur la barre montre où tu devrais en être aujourd&apos;hui.
+      </PageHead>
 
-        <div className="container mx-auto px-4 py-8">
-          {goals.length === 0 ? (
-            <div className="text-center py-16">
-              <TriangleFlag className="w-16 h-16 text-foreground/20 mx-auto mb-4" />
-              <p className="text-foreground/60 text-lg mb-6">
-                Aucun objectif défini pour le moment
-              </p>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="bg-primary text-background px-6 py-3 rounded-lg hover:opacity-90 transition-opacity"
-              >
-                Créer mon premier objectif
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-8">
-              {goals.map((goal) => {
-                const projection = calculateProjection(goal);
-                const gameMode = GAME_MODES.find((m) => m.value === goal.gameMode);
+      {goalsError && <p role="alert" className="text-destructive">Tes objectifs n&apos;ont pas pu être chargés. Recharge la page.</p>}
 
-                return (
-                  <div
-                    key={goal.id}
-                    className="bg-card/50 backdrop-blur-sm border border-primary/10 rounded-xl p-6 hover:border-primary/30 transition-all"
-                  >
-                    {/* Goal Header */}
-                    <div className="flex items-start justify-between mb-6">
-                      <div className="flex items-center gap-4">
-                        {goal.syncStatus && goal.syncStatus !== 'synced' && (
-                          <SyncStatusBadge status={goal.syncStatus} />
-                        )}
-                        <div
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: gameMode?.color }}
-                        />
-                        <div>
-                          <h3 className="text-2xl font-bold text-foreground">
-                            {gameMode?.label} - {goal.targetRating} ELO
-                          </h3>
-                          <p className="text-foreground/60 text-sm mt-1">
-                            De {goal.startRating} à {goal.targetRating} ELO (+
-                            {projection.ratingDiff})
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {goal.status === 'active' && (
-                          <button
-                            onClick={() => handleUpdateGoalStatus(goal.id, 'completed')}
-                            className="p-2 text-green-500 hover:bg-green-500/10 rounded-lg transition-colors"
-                            title="Marquer comme complété"
-                          >
-                            <CheckCircle className="w-5 h-5" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDeleteGoal(goal.id)}
-                          className="p-2 text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
-                          title="Supprimer"
-                        >
-                          <Trash className="w-5 h-5" />
-                        </button>
-                      </div>
-                    </div>
+      {active.length === 0 && !goalsError && (
+        <Notice
+          title="Aucun objectif en cours"
+          action={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Créer un objectif</button>}
+        >
+          Choisis une cadence et un Elo à atteindre, V-Chess calcule le rythme à tenir.
+        </Notice>
+      )}
 
-                    {/* Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                      <div className="bg-background/30 rounded-lg p-4">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Trophy className="w-4 h-4 text-primary" />
-                          <span className="text-foreground/60 text-sm">Rating Actuel</span>
-                        </div>
-                        <div className="text-2xl font-bold text-foreground">
-                          {projection.currentRating}
-                        </div>
-                      </div>
+      {active.map((goal) => (
+        <GoalCard
+          key={goal.id}
+          goal={goal}
+          current={ratingOf(goal.gameMode) ?? goal.startRating}
+          games={games}
+          onDone={() => updateGoal(goal.id, { status: 'completed' })}
+          onDelete={() => setDeleting(goal)}
+        />
+      ))}
 
-                      <div className="bg-background/30 rounded-lg p-4">
-                        <div className="flex items-center gap-2 mb-2">
-                          <GraphUp className="w-4 h-4 text-green-500" />
-                          <span className="text-foreground/60 text-sm">Progression</span>
-                        </div>
-                        <div className="text-2xl font-bold text-green-500">
-                          +{projection.ratingProgress}
-                        </div>
-                        <div className="text-xs text-foreground/40 mt-1">
-                          {projection.progressPercentage.toFixed(1)}%
-                        </div>
-                      </div>
+      {finished.length > 0 && (
+        <Panel title="Terminés">
+          <ul className="divided">
+            {finished.map((goal) => (
+              <li key={goal.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="flex items-center gap-2.5">
+                  <TimeClassIcon timeClass={goal.gameMode} />
+                  <b>{TIME_CLASSES[goal.gameMode] ?? goal.gameMode} {goal.targetRating}</b>
+                </span>
+                <span className="flex">
+                  <button type="button" className="btn btn-ghost" onClick={() => updateGoal(goal.id, { status: 'active' })}>Réactiver</button>
+                  <button type="button" className="btn btn-ghost !px-3" aria-label="Supprimer cet objectif" onClick={() => setDeleting(goal)}>
+                    <Trash className="h-5 w-5" />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
-                      <div className="bg-background/30 rounded-lg p-4">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Clock className="w-4 h-4 text-orange-500" />
-                          <span className="text-foreground/60 text-sm">Jours Restants</span>
-                        </div>
-                        <div className="text-2xl font-bold text-foreground">
-                          {projection.daysRemaining}
-                        </div>
-                        <div className="text-xs text-foreground/40 mt-1">
-                          sur {projection.daysTotal}
-                        </div>
-                      </div>
+      {creating && (
+        <NewGoalDialog
+          ratingOf={ratingOf}
+          onClose={() => setCreating(false)}
+          onCreate={async (draft) => {
+            await createGoal(draft);
+          }}
+        />
+      )}
 
-                      <div className="bg-background/30 rounded-lg p-4">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Calendar className="w-4 h-4 text-primary" />
-                          <span className="text-foreground/60 text-sm">Date Cible</span>
-                        </div>
-                        <div className="text-lg font-bold text-foreground">
-                          {dayjs(goal.targetDate).format('DD/MM/YYYY')}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="mb-6">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm text-foreground/60">Progression</span>
-                        <span
-                          className={`text-sm font-medium ${
-                            projection.isOnTrack ? 'text-green-500' : 'text-orange-500'
-                          }`}
-                        >
-                          {projection.isOnTrack ? 'Sur la bonne voie' : 'En retard'}
-                        </span>
-                      </div>
-                      <div className="h-3 bg-background/50 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full transition-all duration-1000 ${
-                            projection.isOnTrack
-                              ? 'bg-gradient-to-r from-green-500 to-primary'
-                              : 'bg-gradient-to-r from-orange-500 to-red-500'
-                          }`}
-                          style={{ width: `${Math.min(100, projection.progressPercentage)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Chart */}
-                    <div className="w-full h-[400px] md:h-[350px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={projection.data} margin={{ top: 5, right: 5, left: 0, bottom: 20 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                          <XAxis
-                            dataKey="date"
-                            stroke="#ffffff60"
-                            tick={{ fill: '#ffffff60', fontSize: 12 }}
-                            tickLine={{ stroke: '#ffffff20' }}
-                          />
-                          <YAxis
-                            stroke="#ffffff60"
-                            tick={{ fill: '#ffffff60', fontSize: 12 }}
-                            tickLine={{ stroke: '#ffffff20' }}
-                            domain={[goal.startRating - 50, goal.targetRating + 50]}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: '#1a1a1a',
-                              border: '1px solid #47C47E30',
-                              borderRadius: '8px',
-                            }}
-                            labelStyle={{ color: '#ffffff' }}
-                          />
-                          <Legend
-                            verticalAlign="bottom"
-                            wrapperStyle={{ paddingTop: '20px', fontSize: '14px' }}
-                            iconType="line"
-                          />
-                          <ReferenceLine
-                            y={goal.targetRating}
-                            stroke="#fbbf24"
-                            strokeDasharray="3 3"
-                            label={{ value: 'Objectif', fill: '#fbbf24', fontSize: 12 }}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="projected"
-                            stroke={gameMode?.color}
-                            strokeWidth={2}
-                            strokeDasharray="5 5"
-                            dot={false}
-                            name="Progression projetée"
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="actual"
-                            stroke="#47C47E"
-                            strokeWidth={3}
-                            dot={{ r: 4 }}
-                            name="Progression réelle"
-                            connectNulls={false}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Create Goal Modal */}
-        {showCreateModal && (
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-            onClick={() => setShowCreateModal(false)}
-          >
-            <div
-              className="bg-card border border-primary/20 rounded-2xl p-8 max-w-md w-full shadow-2xl shadow-primary/10"
-              onClick={(e) => e.stopPropagation()}
+      {deleting && (
+        <Dialog title="Supprimer cet objectif ?" onClose={() => setDeleting(null)}>
+          <p>{TIME_CLASSES[deleting.gameMode]}, atteindre {deleting.targetRating}. Cette action est définitive.</p>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                deleteGoal(deleting.id);
+                setDeleting(null);
+              }}
             >
-              <div className="flex items-center gap-3 mb-6">
-                <Plus className="w-6 h-6 text-primary" />
-                <h3 className="text-2xl font-bold text-foreground">Nouvel Objectif</h3>
-              </div>
-
-              <div className="space-y-6">
-                {/* Game Mode */}
-                <div>
-                  <label className="text-sm text-foreground/60 mb-2 block">Mode de jeu</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {GAME_MODES.map((mode) => (
-                      <button
-                        key={mode.value}
-                        onClick={() => setSelectedGameMode(mode.value)}
-                        className={`px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                          selectedGameMode === mode.value
-                            ? 'bg-primary text-background'
-                            : 'bg-background/50 text-foreground/60 hover:bg-background hover:text-foreground'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Start Rating */}
-                <div>
-                  <label className="text-sm text-foreground/60 mb-2 block">
-                    Rating de départ
-                  </label>
-                  <input
-                    type="number"
-                    value={startRating}
-                    onChange={(e) => setStartRating(parseInt(e.target.value) || 0)}
-                    className="w-full bg-background/50 border border-primary/20 rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50"
-                    placeholder="1200"
-                  />
-                </div>
-
-                {/* Target Rating */}
-                <div>
-                  <label className="text-sm text-foreground/60 mb-2 block">
-                    Rating à atteindre
-                  </label>
-                  <input
-                    type="number"
-                    value={targetRating}
-                    onChange={(e) => setTargetRating(parseInt(e.target.value) || 0)}
-                    className="w-full bg-background/50 border border-primary/20 rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50"
-                    placeholder="1400"
-                  />
-                  <p className="text-xs text-foreground/40 mt-1">
-                    Progression: +{targetRating - startRating} ELO
-                  </p>
-                </div>
-
-                {/* Target Date */}
-                <div>
-                  <label className="text-sm text-foreground/60 mb-2 block">Date cible</label>
-                  <DatePicker
-                    value={targetDate}
-                    onChange={(newValue) => setTargetDate(newValue)}
-                    minDate={dayjs().add(1, 'day')}
-                    slotProps={{
-                      textField: {
-                        fullWidth: true,
-                        sx: {
-                          '& .MuiOutlinedInput-root': {
-                            color: '#ffffff',
-                            backgroundColor: 'rgba(0, 0, 0, 0.2)',
-                            borderRadius: '0.5rem',
-                            '& fieldset': {
-                              borderColor: 'rgba(71, 196, 126, 0.2)',
-                            },
-                            '&:hover fieldset': {
-                              borderColor: 'rgba(71, 196, 126, 0.5)',
-                            },
-                            '&.Mui-focused fieldset': {
-                              borderColor: 'rgba(71, 196, 126, 0.5)',
-                            },
-                          },
-                          '& .MuiSvgIcon-root': {
-                            color: '#47C47E',
-                          },
-                        },
-                      },
-                    }}
-                  />
-                </div>
-
-                {/* Actions */}
-                <div className="flex gap-3 pt-4">
-                  <button
-                    onClick={() => setShowCreateModal(false)}
-                    className="flex-1 bg-background/50 text-foreground px-6 py-3 rounded-lg hover:bg-background transition-colors"
-                    disabled={creating}
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    onClick={handleCreateGoal}
-                    disabled={creating}
-                    className="flex-1 bg-primary text-background px-6 py-3 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
-                  >
-                    {creating ? 'Création...' : 'Créer'}
-                  </button>
-                </div>
-              </div>
-            </div>
+              Supprimer
+            </button>
+            <button type="button" className="btn" onClick={() => setDeleting(null)}>Annuler</button>
           </div>
-        )}
-      </div>
-    </LocalizationProvider>
+        </Dialog>
+      )}
+    </div>
   );
 }

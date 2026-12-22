@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
-import { useSession } from 'next-auth/react';
 import { useCachedFetch } from '@/hooks/useCachedFetch';
-import { StatsReport } from 'iconoir-react';
 import dayjs from 'dayjs';
 import 'dayjs/locale/fr';
 
@@ -25,6 +24,8 @@ import type {
 } from '@/types/stats';
 
 // Extracted overview components
+import { Loading, Notice, PageHead, Segmented } from '@/app/components/ui';
+import { outcomeOf } from '@/lib/chess/games';
 import KPICards from '@/app/components/stats/KPICards';
 import StatsFilters from '@/app/components/stats/StatsFilters';
 import RatingEvolutionChart from '@/app/components/stats/RatingEvolutionChart';
@@ -45,8 +46,7 @@ import WinrateByHour from '@/app/components/stats/WinrateByHour';
 import BestDaysOfWeek from '@/app/components/stats/BestDaysOfWeek';
 import SessionLengthImpact from '@/app/components/stats/SessionLengthImpact';
 
-// Reports
-import ReportsSection from '@/app/components/stats/ReportsSection';
+import { FEATURES } from '@/lib/features';
 
 // Analytics libraries
 import { computeHeatmapData } from '@/lib/analytics/heatmapAnalyzer';
@@ -59,11 +59,8 @@ import { groupIntoSessions, computeSessionImpact } from '@/lib/analytics/session
 // Set French locale for dayjs
 dayjs.locale('fr');
 
-const CHART_COLORS = {
-  win: '#47C47E',
-  loss: '#ef4444',
-  draw: '#f59e0b',
-};
+// Embarque le générateur de PDF, très lourd : chargé seulement si l'onglet est ouvert
+const ReportsSection = dynamic(() => import('@/app/components/stats/ReportsSection'), { ssr: false });
 
 type StatsTab = 'overview' | 'advanced' | 'reports';
 
@@ -71,14 +68,11 @@ export default function StatsPage() {
   const params = useParams();
   const router = useRouter();
   const username = params?.username as string;
-  const { data: session } = useSession();
 
   // Use cached fetch for player stats
   const {
     data: playerStats,
-    loading: statsLoading,
     error: statsError,
-    fromCache,
   } = useCachedFetch<any>(
     username ? `https://api.chess.com/pub/player/${username}/stats` : null,
     username,
@@ -87,6 +81,7 @@ export default function StatsPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [ratingHistory, setRatingHistory] = useState<RatingPoint[]>([]);
   const [allGames, setAllGames] = useState<Game[]>([]);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('3m');
@@ -97,13 +92,6 @@ export default function StatsPage() {
   // Heatmap state
   const [heatmapData, setHeatmapData] = useState<HeatmapData | null>(null);
   const [heatmapLoading, setHeatmapLoading] = useState(false);
-
-  // Check if viewing own stats
-  const isOwnStats =
-    session?.user?.chesscom_username?.toLowerCase() === username?.toLowerCase();
-  const progressionMessage = isOwnStats
-    ? 'Analyse complete de ta progression'
-    : `Analyse complete de la progression de ${username}`;
 
   // Set default game mode when stats load
   useEffect(() => {
@@ -133,7 +121,7 @@ export default function StatsPage() {
         const archivesResponse = await fetch(
           `https://api.chess.com/pub/player/${username}/games/archives`
         );
-        if (!archivesResponse.ok) throw new Error('Failed to fetch archives');
+        if (!archivesResponse.ok) throw new Error('Chess.com ne répond pas');
         const archivesData = await archivesResponse.json();
 
         const allRatingPoints: RatingPoint[] = [];
@@ -141,7 +129,9 @@ export default function StatsPage() {
 
         const allArchives = archivesData.archives;
 
-        for (const archiveUrl of allArchives) {
+        for (let index = 0; index < allArchives.length; index++) {
+          const archiveUrl = allArchives[index];
+          setProgress({ done: index + 1, total: allArchives.length });
           const gamesResponse = await fetch(archiveUrl);
           if (!gamesResponse.ok) continue;
           const gamesData = await gamesResponse.json();
@@ -167,7 +157,7 @@ export default function StatsPage() {
         setRatingHistory(allRatingPoints);
         setAllGames(allGamesData);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'An error occurred');
+        setError(err instanceof Error ? err.message : 'Une erreur est survenue');
       } finally {
         setLoading(false);
       }
@@ -247,16 +237,8 @@ export default function StatsPage() {
     const progression = currentRating - startRating;
 
     const wins = filteredData.filter((p) => p.result === 'win').length;
-    const losses = filteredData.filter(
-      (p) => p.result === 'checkmated' || p.result === 'timeout' || p.result === 'resigned'
-    ).length;
-    const draws = filteredData.filter(
-      (p) =>
-        p.result === 'agreed' ||
-        p.result === 'stalemate' ||
-        p.result === 'repetition' ||
-        p.result === 'insufficient'
-    ).length;
+    const losses = filteredData.filter((p) => outcomeOf(p.result) === 'loss').length;
+    const draws = filteredData.filter((p) => outcomeOf(p.result) === 'draw').length;
     const totalGames = filteredData.length;
     const winRate = totalGames > 0 ? (wins / totalGames) * 100 : 0;
 
@@ -277,11 +259,7 @@ export default function StatsPage() {
         currentWinStreak++;
         currentLossStreak = 0;
         longestWinStreak = Math.max(longestWinStreak, currentWinStreak);
-      } else if (
-        point.result === 'checkmated' ||
-        point.result === 'timeout' ||
-        point.result === 'resigned'
-      ) {
+      } else if (outcomeOf(point.result) === 'loss') {
         currentLossStreak++;
         currentWinStreak = 0;
         longestLossStreak = Math.max(longestLossStreak, currentLossStreak);
@@ -353,80 +331,52 @@ export default function StatsPage() {
     return found;
   }, [ratingHistory, gameModeFilter]);
 
-  // Prepare chart data with prediction
-  const lineChartData = useMemo(() => {
-    const data = filteredData.map((point) => ({
-      date: dayjs(point.date).format('DD/MM/YY'),
-      timestamp: point.date,
-      rating: point.rating,
-      fullDate: dayjs(point.date).format('DD MMM YYYY HH:mm'),
+  // Rating curve, and its 7-day projection (trend of the last 30 games, from the current rating)
+  const ratingCurve = useMemo(
+    () => filteredData.map((point) => ({ date: point.date, rating: point.rating })),
+    [filteredData]
+  );
+
+  const prediction = useMemo(() => {
+    if (ratingCurve.length < 30) return [];
+    const recent = ratingCurve.slice(-30);
+    const n = recent.length;
+    const sumX = recent.reduce((sum, _, i) => sum + i, 0);
+    const sumY = recent.reduce((sum, d) => sum + d.rating, 0);
+    const sumXY = recent.reduce((sum, d, i) => sum + i * d.rating, 0);
+    const sumXX = recent.reduce((sum, _, i) => sum + i * i, 0);
+    const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+    const last = recent[n - 1];
+
+    return Array.from({ length: 7 }, (_, i) => ({
+      date: last.date + (i + 1) * 24 * 60 * 60 * 1000,
+      prediction: Math.round(last.rating + slope * (i + 1)),
     }));
-
-    if (data.length >= 30) {
-      const last30Days = data.slice(-30);
-      const n = last30Days.length;
-      const sumX = last30Days.reduce((sum, _, i) => sum + i, 0);
-      const sumY = last30Days.reduce((sum, d) => sum + d.rating, 0);
-      const sumXY = last30Days.reduce((sum, d, i) => sum + i * d.rating, 0);
-      const sumXX = last30Days.reduce((sum, _, i) => sum + i * i, 0);
-
-      const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
-      const intercept = (sumY - slope * sumX) / n;
-
-      const lastTimestamp = data[data.length - 1].timestamp;
-      const dayMs = 24 * 60 * 60 * 1000;
-
-      for (let i = 1; i <= 7; i++) {
-        const futureTimestamp = lastTimestamp + i * dayMs;
-        const predictedRating = Math.round(intercept + slope * (n + i - 1));
-        data.push({
-          date: dayjs(futureTimestamp).format('DD/MM/YY'),
-          timestamp: futureTimestamp,
-          rating: NaN,
-          prediction: predictedRating,
-          fullDate: dayjs(futureTimestamp).format('DD MMM YYYY'),
-        } as any);
-      }
-    }
-
-    return data;
-  }, [filteredData]);
-
-  const pieChartData = [
-    { name: 'Victoires', value: stats.wins, color: CHART_COLORS.win },
-    { name: 'Defaites', value: stats.losses, color: CHART_COLORS.loss },
-    { name: 'Nulles', value: stats.draws, color: CHART_COLORS.draw },
-  ];
+  }, [ratingCurve]);
 
   // Performance by week
   const performanceByWeek = useMemo(() => {
     const weeks: { [key: string]: { wins: number; losses: number; draws: number } } = {};
 
     filteredData.forEach((point) => {
-      const week = dayjs(point.date).startOf('week').format('DD/MM');
+      const week = dayjs(point.date).startOf('week').format('DD/MM/YY');
       if (!weeks[week]) {
         weeks[week] = { wins: 0, losses: 0, draws: 0 };
       }
 
       if (point.result === 'win') weeks[week].wins++;
-      else if (
-        point.result === 'checkmated' ||
-        point.result === 'timeout' ||
-        point.result === 'resigned'
-      )
-        weeks[week].losses++;
+      else if (outcomeOf(point.result) === 'loss') weeks[week].losses++;
       else weeks[week].draws++;
     });
 
     return Object.entries(weeks).map(([week, data]) => ({
-      week,
+      week: week.slice(0, 5),
       ...data,
-      winRate: ((data.wins / (data.wins + data.losses + data.draws)) * 100).toFixed(1),
     }));
   }, [filteredData]);
 
-  // Radar chart for game modes
-  const radarData = useMemo(() => {
+  // Current rating per game mode
+  const ratingsByMode = useMemo(() => {
     if (!playerStats) return [];
 
     const modes = [
@@ -453,7 +403,10 @@ export default function StatsPage() {
       }
     });
 
-    return Object.entries(modeData).map(([mode, data]) => ({
+    const order = ['bullet', 'blitz', 'rapid', 'daily'];
+    const modes = Object.entries(modeData).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+
+    return modes.map(([mode, data]) => ({
       mode: mode.charAt(0).toUpperCase() + mode.slice(1),
       winRate: ((data.wins / data.total) * 100).toFixed(1),
       total: data.total,
@@ -546,11 +499,7 @@ export default function StatsPage() {
 
       if (result === 'win') {
         openingsMap[openingName].wins++;
-      } else if (
-        result === 'checkmated' ||
-        result === 'timeout' ||
-        result === 'resigned'
-      ) {
+      } else if (outcomeOf(result) === 'loss') {
         openingsMap[openingName].losses++;
       } else {
         openingsMap[openingName].draws++;
@@ -616,143 +565,105 @@ export default function StatsPage() {
     a.click();
   };
 
+  if (error || statsError) {
+    return (
+      <div className="page">
+        <Notice
+          title="Les statistiques n'ont pas pu être chargées"
+          action={
+            <button type="button" className="btn" onClick={() => router.push(`/chesscom/user/${username}`)}>
+              Retour au profil
+            </button>
+          }
+        >
+          {error ?? 'Chess.com ne répond pas'}. Réessaie dans un instant.
+        </Notice>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-foreground/60">Chargement des statistiques...</p>
-        </div>
-      </div>
+      <Loading>
+        {progress.total ? `Lecture des parties, mois ${progress.done} sur ${progress.total}` : 'Chargement des statistiques…'}
+      </Loading>
     );
   }
 
-  if (error) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-500 mb-4">Erreur: {error}</p>
-          <button
-            onClick={() => router.push(`/chesscom/user/${username}`)}
-            className="bg-primary text-background px-6 py-2 rounded-lg hover:opacity-90 transition-opacity"
-          >
-            Retour au profil
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const tabs: { value: StatsTab; label: string }[] = [
+    { value: 'overview', label: "Vue d'ensemble" },
+    { value: 'advanced', label: 'Analyse avancée' },
+    ...(FEATURES.monthlyReports ? [{ value: 'reports' as StatsTab, label: 'Rapports' }] : []),
+  ];
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <div className="bg-gradient-to-br from-primary/10 via-background to-background border-b border-primary/10">
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex items-center gap-3 mb-2">
-            <StatsReport className="w-8 h-8 text-primary" />
-            <h1 className="text-4xl font-bold text-foreground">Statistiques detaillees</h1>
-          </div>
-          <p className="text-foreground/60">{progressionMessage}</p>
-        </div>
-      </div>
+    <div className="page">
+      <PageHead
+        title="Stats"
+        action={<Segmented label="Vue" options={tabs} value={activeTab} onChange={setActiveTab} />}
+      >
+        Toute la progression de {decodeURIComponent(username)}, cadence par cadence.
+      </PageHead>
 
-      {/* Tab Navigation */}
-      <div className="border-b border-primary/10 bg-card/30">
-        <div className="container mx-auto px-4">
-          <div className="flex gap-1">
-            {[
-              { value: 'overview' as StatsTab, label: "Vue d'ensemble" },
-              { value: 'advanced' as StatsTab, label: 'Analyse avancee' },
-              { value: 'reports' as StatsTab, label: 'Rapports' },
-            ].map((tab) => (
-              <button
-                key={tab.value}
-                onClick={() => setActiveTab(tab.value)}
-                className={`px-6 py-4 text-sm font-medium transition-all border-b-2 ${
-                  activeTab === tab.value
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-foreground/60 hover:text-foreground hover:border-foreground/20'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      {activeTab === 'reports' ? (
+        <ReportsSection username={username} />
+      ) : (
+        <>
+          <StatsFilters
+            timeFilter={timeFilter}
+            setTimeFilter={setTimeFilter}
+            gameModeFilter={gameModeFilter}
+            setGameModeFilter={setGameModeFilter}
+            onExport={handleExport}
+          />
 
-      <div className="container mx-auto px-4 py-8">
-        {/* Filters - shown on overview and advanced tabs */}
-        {(activeTab === 'overview' || activeTab === 'advanced') && (
-          <>
-            <KPICards stats={stats} />
-            <StatsFilters
-              timeFilter={timeFilter}
-              setTimeFilter={setTimeFilter}
-              gameModeFilter={gameModeFilter}
-              setGameModeFilter={setGameModeFilter}
-              onExport={handleExport}
-            />
-          </>
-        )}
+          {filteredData.length === 0 ? (
+            <Notice title="Aucune partie sur cette période">Élargis la période ou change de cadence.</Notice>
+          ) : (
+            <>
+              <KPICards stats={stats} />
 
-        {/* ============ Vue d'ensemble Tab ============ */}
-        {activeTab === 'overview' && (
-          <>
-            <RatingEvolutionChart
-              lineChartData={lineChartData}
-              milestones={milestones}
-              onShowMilestones={() => setShowMilestonesModal(true)}
-            />
+              {activeTab === 'overview' && (
+                <>
+                  <RatingEvolutionChart
+                    history={ratingCurve}
+                    prediction={prediction}
+                    milestones={milestones}
+                    onShowMilestones={() => setShowMilestonesModal(true)}
+                  />
+                  <div className="grid gap-[18px] md:grid-cols-2">
+                    <ResultsDistribution stats={stats} />
+                    <ColorPerformance stats={stats} />
+                  </div>
+                  <WeeklyPerformance performanceByWeek={performanceByWeek} />
+                  <GameModeComparison ratings={ratingsByMode} winRateByMode={winRateByMode} />
+                  <HourlyStats hourlyStats={hourlyStats} />
+                  <OpeningStatsSection openingStats={openingStats} />
+                  <AdvancedStats stats={stats} />
+                </>
+              )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-              <ResultsDistribution pieChartData={pieChartData} />
-              <WeeklyPerformance performanceByWeek={performanceByWeek} />
-            </div>
+              {activeTab === 'advanced' && (
+                <>
+                  <div className="grid gap-[18px] md:grid-cols-2">
+                    <ChessboardHeatmap heatmapData={heatmapData} loading={heatmapLoading} />
+                    <TiltDetection data={tiltData} />
+                  </div>
+                  <ConsistencyGraph data={consistencyData} />
+                  <div className="grid gap-[18px] md:grid-cols-2">
+                    <WinrateByHour data={hourlyWinrateData} />
+                    <BestDaysOfWeek data={dayOfWeekData} />
+                  </div>
+                  <SessionLengthImpact data={sessionImpactData} />
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
 
-            <ColorPerformance stats={stats} />
-            <GameModeComparison radarData={radarData} winRateByMode={winRateByMode} />
-            <HourlyStats hourlyStats={hourlyStats} />
-            <OpeningStatsSection openingStats={openingStats} />
-            <AdvancedStats stats={stats} />
-          </>
-        )}
-
-        {/* ============ Analyse avancee Tab ============ */}
-        {activeTab === 'advanced' && (
-          <div className="space-y-8">
-            {/* Row 1: Heatmap + Consistency */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <ChessboardHeatmap heatmapData={heatmapData} loading={heatmapLoading} />
-              <ConsistencyGraph data={consistencyData} />
-            </div>
-
-            {/* Row 2: Tilt + Winrate by Hour */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <TiltDetection data={tiltData} />
-              <WinrateByHour data={hourlyWinrateData} />
-            </div>
-
-            {/* Row 3: Day of Week + Session Impact */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <BestDaysOfWeek data={dayOfWeekData} />
-              <SessionLengthImpact data={sessionImpactData} />
-            </div>
-          </div>
-        )}
-
-        {/* ============ Rapports Tab ============ */}
-        {activeTab === 'reports' && (
-          <ReportsSection username={username} />
-        )}
-      </div>
-
-      {/* Milestones Modal */}
       {showMilestonesModal && (
-        <MilestonesModal
-          milestones={milestones}
-          onClose={() => setShowMilestonesModal(false)}
-        />
+        <MilestonesModal milestones={milestones} onClose={() => setShowMilestonesModal(false)} />
       )}
     </div>
   );
