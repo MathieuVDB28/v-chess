@@ -2,13 +2,45 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { Bell, BellOff, Settings as SettingsIcon, Xmark } from 'iconoir-react';
+import { Bell } from 'iconoir-react';
+import { Panel } from '@/app/components/ui';
 
-export function PushNotificationManager() {
+const SETTINGS = [
+  {
+    title: 'Objectifs',
+    items: [
+      ['goalReminders', 'Rappels de date cible', '7 jours, 3 jours et jour J'],
+      ['goalBehindSchedule', 'Retard sur objectif', 'Progression insuffisante à mi-parcours'],
+      ['goalAheadSchedule', 'Avance sur objectif', 'Progression excellente'],
+      ['goalAchieved', 'Objectif atteint', "Quand tu touches l'Elo visé"],
+      ['goalMissed', 'Objectif manqué', "Date dépassée sans atteindre l'Elo"],
+      ['weeklyProgress', 'Bilan hebdomadaire', 'Chaque lundi'],
+    ],
+  },
+  {
+    title: 'Statistiques',
+    items: [
+      ['winStreak', 'Série de victoires', '5 victoires de suite'],
+      ['loseStreak', 'Série de défaites', '5 défaites de suite'],
+      ['bigRatingGain', "Gros gain d'Elo", '+50 points ou plus'],
+      ['bigRatingLoss', "Grosse perte d'Elo", '−50 points ou plus'],
+      ['newPersonalRecord', 'Nouveau record', 'Ton meilleur Elo'],
+      ['ratingMilestone', 'Palier franchi', '1500, 1600, 1700…'],
+      ['backToTop', 'Retour au sommet', 'Record retrouvé après une baisse'],
+      ['winrateImprovement', 'Taux de victoire en hausse', '+5 % sur 20 parties'],
+      ['inactivityReminder', "Rappel d'inactivité", '7 jours sans jouer'],
+    ],
+  },
+] as const;
+
+/**
+ * Sans `showControls` : garde l'abonnement push actif en arrière-plan, sur toutes les pages.
+ * Avec `showControls` : affiche le panneau de réglages (page Mon compte).
+ */
+export function PushNotificationManager({ showControls = false }: { showControls?: boolean }) {
   const session = useSession();
   const [permission, setPermission] = useState<NotificationPermission>('default');
   const [isSubscribed, setIsSubscribed] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState<any>(null);
 
@@ -31,7 +63,7 @@ export function PushNotificationManager() {
 
   // Auto-resubscribe if subscription is lost
   useEffect(() => {
-    if (!session?.data || permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    if (showControls || !session?.data || permission !== 'granted' || !('serviceWorker' in navigator)) return;
 
     const checkAndResubscribe = async () => {
       try {
@@ -98,7 +130,7 @@ export function PushNotificationManager() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [session, permission]);
+  }, [session, permission, showControls]);
 
   async function checkSubscription() {
     if (!session?.data || !('serviceWorker' in navigator)) return;
@@ -314,225 +346,67 @@ export function PushNotificationManager() {
   }
 
   useEffect(() => {
-    if (showSettings && session?.data) {
+    if (showControls && isSubscribed && session?.data) {
       loadSettings();
     }
-  }, [showSettings, session]);
+  }, [showControls, isSubscribed, session]);
 
-  if (!session?.data) return null;
+  if (!showControls || !session?.data) return null;
+
+  const active = permission === 'granted' && isSubscribed;
 
   return (
-    <>
-      {/* Main notification button */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">
-        {permission === 'default' && (
+    <Panel
+      title="Notifications"
+      action={
+        permission === 'denied' ? undefined : (
           <button
-            onClick={requestPermission}
+            type="button"
+            className="btn"
             disabled={loading}
-            className="flex items-center gap-2 px-4 py-3 bg-primary text-white rounded-lg shadow-lg hover:bg-primary/90 transition disabled:opacity-50"
+            onClick={active ? unsubscribe : permission === 'granted' ? subscribe : requestPermission}
           >
-            <Bell className="w-5 h-5" />
-            <span className="font-medium">Activer les notifications</span>
+            <Bell className="h-5 w-5" />
+            {active ? 'Tout couper' : 'Activer'}
           </button>
-        )}
-
-        {permission === 'granted' && (
-          <div className="flex gap-2">
-            {isSubscribed ? (
-              <>
-                <button
-                  onClick={() => setShowSettings(!showSettings)}
-                  className="p-3 bg-white border-2 border-gray-200 rounded-lg shadow-lg hover:bg-gray-50 transition"
-                  title="Paramètres des notifications"
-                >
-                  <SettingsIcon className="w-5 h-5 text-gray-700" />
-                </button>
-                <button
-                  onClick={unsubscribe}
-                  disabled={loading}
-                  className="p-3 bg-white border-2 border-gray-200 rounded-lg shadow-lg hover:bg-gray-50 transition disabled:opacity-50"
-                  title="Désactiver les notifications"
-                >
-                  <BellOff className="w-5 h-5 text-gray-700" />
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={subscribe}
-                disabled={loading}
-                className="flex items-center gap-2 px-4 py-3 bg-primary text-white rounded-lg shadow-lg hover:bg-primary/90 transition disabled:opacity-50"
-              >
-                <Bell className="w-5 h-5" />
-                <span className="font-medium">Réactiver les notifications</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {permission === 'denied' && (
-          <div className="px-4 py-3 bg-red-100 text-red-800 rounded-lg shadow-lg text-sm max-w-xs">
-            <p className="font-medium">Notifications bloquées</p>
-            <p className="text-xs mt-1">Autorisez les notifications dans les paramètres de votre navigateur</p>
-          </div>
-        )}
-      </div>
-
-      {/* Settings modal */}
-      {showSettings && settings && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900">Préférences de notifications</h2>
-              <button
-                onClick={() => setShowSettings(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition"
-              >
-                <Xmark className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-6">
-              {/* Goals notifications */}
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-3">Notifications d'objectifs</h3>
-                <div className="space-y-2">
-                  <SettingToggle
-                    label="Rappels de date cible"
-                    description="7 jours, 3 jours et jour J"
-                    value={settings.goalReminders}
-                    onChange={(v) => updateSetting('goalReminders', v)}
-                  />
-                  <SettingToggle
-                    label="Retard sur objectif"
-                    description="Si progression insuffisante à mi-parcours"
-                    value={settings.goalBehindSchedule}
-                    onChange={(v) => updateSetting('goalBehindSchedule', v)}
-                  />
-                  <SettingToggle
-                    label="Avance sur objectif"
-                    description="Si progression excellente"
-                    value={settings.goalAheadSchedule}
-                    onChange={(v) => updateSetting('goalAheadSchedule', v)}
-                  />
-                  <SettingToggle
-                    label="Objectif atteint"
-                    description="Félicitations quand rating cible atteint"
-                    value={settings.goalAchieved}
-                    onChange={(v) => updateSetting('goalAchieved', v)}
-                  />
-                  <SettingToggle
-                    label="Objectif manqué"
-                    description="Date dépassée sans atteindre le rating"
-                    value={settings.goalMissed}
-                    onChange={(v) => updateSetting('goalMissed', v)}
-                  />
-                  <SettingToggle
-                    label="Progression hebdomadaire"
-                    description="Résumé chaque lundi"
-                    value={settings.weeklyProgress}
-                    onChange={(v) => updateSetting('weeklyProgress', v)}
+        )
+      }
+    >
+      {permission === 'denied' ? (
+        <p className="text-muted-foreground">
+          Les notifications sont bloquées. Autorise-les dans les réglages de ton navigateur, puis reviens ici.
+        </p>
+      ) : !active ? (
+        <p className="text-muted-foreground">Active-les pour être prévenu de tes records et de tes échéances.</p>
+      ) : !settings ? (
+        <p className="text-muted-foreground">Chargement des préférences…</p>
+      ) : (
+        SETTINGS.map(({ title, items }) => (
+          <details key={title} open={title === 'Objectifs'}>
+            <summary className="cursor-pointer py-2.5 font-semibold">{title}</summary>
+            <div className="divided">
+              {items.map(([key, label, description]) => (
+                <div key={key} className="flex items-center justify-between gap-4 py-3">
+                  <span>
+                    <b>{label}</b>
+                    <br />
+                    <span className="hint">{description}</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    className="switch"
+                    aria-label={label}
+                    aria-checked={!!settings[key]}
+                    onClick={() => updateSetting(key, !settings[key])}
                   />
                 </div>
-              </div>
-
-              {/* Stats notifications */}
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-3">Notifications de statistiques</h3>
-                <div className="space-y-2">
-                  <SettingToggle
-                    label="Série de victoires"
-                    description="5 wins d'affilée"
-                    value={settings.winStreak}
-                    onChange={(v) => updateSetting('winStreak', v)}
-                  />
-                  <SettingToggle
-                    label="Série de défaites"
-                    description="5 losses d'affilée"
-                    value={settings.loseStreak}
-                    onChange={(v) => updateSetting('loseStreak', v)}
-                  />
-                  <SettingToggle
-                    label="Gros gain d'ELO"
-                    description="+50 points ou plus"
-                    value={settings.bigRatingGain}
-                    onChange={(v) => updateSetting('bigRatingGain', v)}
-                  />
-                  <SettingToggle
-                    label="Grosse perte d'ELO"
-                    description="-50 points ou plus"
-                    value={settings.bigRatingLoss}
-                    onChange={(v) => updateSetting('bigRatingLoss', v)}
-                  />
-                  <SettingToggle
-                    label="Nouveau record personnel"
-                    description="Meilleur rating ever"
-                    value={settings.newPersonalRecord}
-                    onChange={(v) => updateSetting('newPersonalRecord', v)}
-                  />
-                  <SettingToggle
-                    label="Palier de rating"
-                    description="1500, 1600, 1700..."
-                    value={settings.ratingMilestone}
-                    onChange={(v) => updateSetting('ratingMilestone', v)}
-                  />
-                  <SettingToggle
-                    label="Retour au sommet"
-                    description="Retour au meilleur rating après baisse"
-                    value={settings.backToTop}
-                    onChange={(v) => updateSetting('backToTop', v)}
-                  />
-                  <SettingToggle
-                    label="Amélioration du winrate"
-                    description="+5% sur 20 dernières parties"
-                    value={settings.winrateImprovement}
-                    onChange={(v) => updateSetting('winrateImprovement', v)}
-                  />
-                  <SettingToggle
-                    label="Rappel d'inactivité"
-                    description="Pas de parties depuis 7 jours"
-                    value={settings.inactivityReminder}
-                    onChange={(v) => updateSetting('inactivityReminder', v)}
-                  />
-                </div>
-              </div>
+              ))}
             </div>
-          </div>
-        </div>
+          </details>
+        ))
       )}
-    </>
-  );
-}
-
-function SettingToggle({
-  label,
-  description,
-  value,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start justify-between py-2">
-      <div className="flex-1">
-        <p className="font-medium text-gray-900 text-sm">{label}</p>
-        <p className="text-xs text-gray-500">{description}</p>
-      </div>
-      <button
-        onClick={() => onChange(!value)}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-          value ? 'bg-primary' : 'bg-gray-300'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-            value ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
-    </div>
+    </Panel>
   );
 }
 

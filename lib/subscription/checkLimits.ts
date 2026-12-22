@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { PLAN_LIMITS, PlanType } from '@/lib/plans';
+import { FEATURES } from '@/lib/features';
 import { getEffectivePlan } from './getSubscription';
 
 export interface LimitCheckResult {
@@ -14,6 +15,11 @@ export interface LimitCheckResult {
  * Vérifie si l'utilisateur peut créer un nouvel objectif
  */
 export async function checkGoalLimit(userId: string): Promise<LimitCheckResult> {
+  // Sans offre payante visible, personne ne doit rester bloqué par la limite du plan gratuit
+  if (!FEATURES.billing) {
+    return { allowed: true };
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {

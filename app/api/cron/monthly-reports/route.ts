@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { generateMonthlyReportData } from '@/lib/analytics/monthlyReportGenerator';
 import { generateWithAI } from '@/lib/groq';
 import { buildReportPrompt } from '@/lib/ai/reportPrompts';
+import { FEATURES } from '@/lib/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,10 @@ export async function GET(req: NextRequest) {
 
     if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!FEATURES.monthlyReports) {
+      return NextResponse.json({ skipped: true, reason: 'monthlyReports disabled' });
     }
 
     console.log('Starting monthly reports cron job...');

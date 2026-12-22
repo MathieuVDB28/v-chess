@@ -1,14 +1,12 @@
 import Groq from 'groq-sdk';
 
-if (!process.env.GROQ_API_KEY) {
-  console.warn('Warning: GROQ_API_KEY is not set');
-}
-
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
-
 export async function generateWithAI(systemPrompt: string, userPrompt: string): Promise<string> {
+  // Client créé à l'appel : le site doit pouvoir se construire sans clé quand l'IA est masquée
+  if (!process.env.GROQ_API_KEY) {
+    throw new Error('GROQ_API_KEY is not set');
+  }
+  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
   const completion = await groq.chat.completions.create({
     model: 'llama-3.3-70b-versatile',
     messages: [
@@ -27,5 +25,3 @@ export async function generateWithAI(systemPrompt: string, userPrompt: string): 
 
   return content;
 }
-
-export default groq;

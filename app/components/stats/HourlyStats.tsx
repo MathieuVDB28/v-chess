@@ -1,46 +1,36 @@
 'use client';
 
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Panel } from '@/app/components/ui';
+import { axis, grid, margin, tooltip } from '@/app/components/ui/charts';
 
 interface HourlyData {
   hour: string;
   games: number;
 }
 
-interface HourlyStatsProps {
-  hourlyStats: HourlyData[];
-}
+const HourTooltip = tooltip<HourlyData>(({ hour, games }) => (
+  <>
+    <b>{hour}</b>
+    <br />
+    {games} partie{games > 1 ? 's' : ''}
+  </>
+));
 
-export default function HourlyStats({ hourlyStats }: HourlyStatsProps) {
+export default function HourlyStats({ hourlyStats }: { hourlyStats: HourlyData[] }) {
   return (
-    <div className="bg-card/50 backdrop-blur-sm border border-primary/10 rounded-xl p-6 mb-8">
-      <h2 className="text-2xl font-bold text-foreground mb-6">Heures de Jeu Preferees</h2>
-      <div className="w-full h-[250px]">
+    <Panel title="Heures de jeu">
+      <div className="chart chart-small">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={hourlyStats}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-            <XAxis
-              dataKey="hour"
-              stroke="#ffffff60"
-              tick={{ fill: '#ffffff60' }}
-              tickLine={{ stroke: '#ffffff20' }}
-            />
-            <YAxis
-              stroke="#ffffff60"
-              tick={{ fill: '#ffffff60' }}
-              tickLine={{ stroke: '#ffffff20' }}
-            />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: '#1a1a1a',
-                border: '1px solid #47C47E30',
-                borderRadius: '8px',
-              }}
-            />
-            <Bar dataKey="games" fill="#47C47E" name="Parties jouees" />
+          <BarChart data={hourlyStats} margin={margin}>
+            <CartesianGrid {...grid} />
+            <XAxis dataKey="hour" interval={2} {...axis} />
+            <YAxis allowDecimals={false} {...axis} />
+            <Tooltip content={<HourTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
+            <Bar dataKey="games" fill="var(--win)" radius={[4, 4, 0, 0]} maxBarSize={38} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-    </div>
+    </Panel>
   );
 }

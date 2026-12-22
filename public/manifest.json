@@ -1,11 +1,11 @@
 {
   "name": "v-chess - Chess Stats Tracker",
   "short_name": "v-chess",
-  "description": "Track your Chess.com and Lichess stats, set goals, and improve your game",
+  "description": "Suis tes stats Chess.com, compare-toi à tes rivaux et fixe-toi des objectifs",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#47C47E",
+  "background_color": "#ffffff",
+  "theme_color": "#007a4c",
   "orientation": "portrait-primary",
   "icons": [
     {

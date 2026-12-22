@@ -5,8 +5,16 @@ import { useState, useEffect } from 'react';
 export function DebugConsole() {
   const [logs, setLogs] = useState<string[]>([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+
+  // Visible seulement avec ?debug dans l'adresse, pour lire les logs sur un téléphone
+  useEffect(() => {
+    setEnabled(new URLSearchParams(window.location.search).has('debug'));
+  }, []);
 
   useEffect(() => {
+    if (!enabled) return;
+
     // Intercept console.log, console.error, etc.
     const originalLog = console.log;
     const originalError = console.error;
@@ -32,12 +40,9 @@ export function DebugConsole() {
       console.error = originalError;
       console.warn = originalWarn;
     };
-  }, []);
+  }, [enabled]);
 
-  // Only show on iOS
-  const isIOS = typeof window !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-
-  if (!isIOS) return null;
+  if (!enabled) return null;
 
   return (
     <>

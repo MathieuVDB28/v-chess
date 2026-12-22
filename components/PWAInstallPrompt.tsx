@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, Xmark } from 'iconoir-react';
+import { Download } from 'iconoir-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -58,32 +58,13 @@ export function PWAInstallPrompt() {
   if (!showPrompt || !deferredPrompt) return null;
 
   return (
-    <div className="fixed bottom-20 left-4 right-4 md:left-auto md:right-4 md:w-80 z-50 bg-card border border-primary/20 rounded-xl p-4 shadow-2xl shadow-primary/10">
-      <div className="flex items-start gap-3">
-        <div className="bg-primary/10 p-2 rounded-lg flex-shrink-0">
-          <Download className="w-6 h-6 text-primary" />
-        </div>
-        <div className="flex-1">
-          <h3 className="font-bold text-foreground mb-1">Installer v-chess</h3>
-          <p className="text-sm text-foreground/60 mb-3">
-            Installez notre application pour une meilleure expérience, un accès hors ligne et des notifications push !
-          </p>
-          <div className="flex gap-2">
-            <button
-              onClick={handleInstall}
-              className="flex-1 bg-primary text-background px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
-            >
-              Installer
-            </button>
-            <button
-              onClick={handleDismiss}
-              className="px-4 py-2 bg-background/50 text-foreground rounded-lg text-sm hover:bg-background transition-colors"
-            >
-              <Xmark className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      </div>
+    <div className="panel-tint fixed inset-x-4 bottom-[92px] z-40 shadow-2xl min-[921px]:bottom-6 min-[921px]:left-auto min-[921px]:right-6 min-[921px]:max-w-md">
+      <Download className="h-5 w-5 flex-none" aria-hidden="true" />
+      <span className="flex-[1_1_200px]">
+        <b>Installe v-chess</b> pour l&apos;avoir hors ligne et recevoir les notifications.
+      </span>
+      <button type="button" className="btn btn-primary" onClick={handleInstall}>Installer</button>
+      <button type="button" className="btn btn-ghost" onClick={handleDismiss}>Plus tard</button>
     </div>
   );
 }

@@ -67,13 +67,24 @@ export const authOptions: NextAuthOptions = {
         maxAge: 30 * 24 * 60 * 60, // 30 jours
     },
     callbacks: {
-        async jwt({ token, user }) {
+        async jwt({ token, user, trigger }) {
             if (user) {
                 token.id = user.id;
                 token.chesscom_username = user.chesscom_username;
                 token.plan = user.plan;
                 token.subscriptionStatus = user.subscriptionStatus;
                 token.trialEnd = user.trialEnd;
+            }
+            // Après une modification du profil : on relit la base, jamais les données envoyées par le client
+            if (trigger === "update" && token.id) {
+                const fresh = await prisma.user.findUnique({
+                    where: { id: token.id as string },
+                    select: { email: true, chesscom_username: true },
+                });
+                if (fresh) {
+                    token.email = fresh.email;
+                    token.chesscom_username = fresh.chesscom_username;
+                }
             }
             return token;
         },

@@ -1,32 +1,20 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
 import Link from 'next/link';
-import { User, HalfMoon, SunLight } from 'iconoir-react'
-import {useSession} from "next-auth/react";
+import { useSession } from 'next-auth/react';
+import Logo from '@/app/components/ui/Logo';
 
-export default function Navbar() {
-    const [isDarkMode, setIsDarkMode] = useState(false)
-    const {data: session, status} = useSession();
+/** En-tête des pages publiques. */
+export default function Navbar({ onJade = false }: { onJade?: boolean }) {
+  const { status } = useSession();
+  const signedIn = status === 'authenticated';
 
-    const userLink = status === "authenticated" ? '/account' : '/auth/signup';
-
-    const toggleDarkMode = () => {
-        setIsDarkMode(!isDarkMode)
-        document.documentElement.classList.toggle('dark')
-    }
-    return (
-        <nav className="flex items-center justify-between w-full p-4">
-            <div className="w-10"></div>
-            <Link href="/">
-                <h1 className="text-2xl font-bold text-primary">v-chess</h1>
-            </Link>
-            <div className="flex items-center space-x-4">
-                {/*<button onClick={toggleDarkMode}>*/}
-                {/*    {isDarkMode ? <SunLight className="h-[1.2rem] w-[1.2rem]" /> :*/}
-                {/*        <HalfMoon className="h-[1.2rem] w-[1.2rem]" />}*/}
-                {/*</button>*/}
-            </div>
-        </nav>
-    );
-};
+  return (
+    <header className="flex items-center justify-between gap-3 px-[max(5vw,16px)] py-4">
+      <Logo onJade={onJade} />
+      <Link href={signedIn ? '/account' : '/auth/signin'} className={`btn ${onJade ? 'btn-outline' : 'btn-ghost'}`}>
+        {signedIn ? 'Mon compte' : 'Se connecter'}
+      </Link>
+    </header>
+  );
+}

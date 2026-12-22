@@ -41,11 +41,8 @@ export function OfflineIndicator() {
 
   return (
     <div
-      className={`fixed top-4 right-4 z-50 px-4 py-2 rounded-lg shadow-lg flex items-center gap-2 transition-all ${
-        isOnline
-          ? 'bg-green-500 text-white'
-          : 'bg-orange-500 text-white'
-      }`}
+      role="status"
+      className={`fixed top-4 right-4 z-50 px-4 py-2 badge shadow-lg ${isOnline ? 'badge-good' : 'badge-warn'}`}
     >
       {isOnline ? (
         <>
