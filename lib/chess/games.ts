@@ -152,12 +152,6 @@ export const percent = (part: number, total: number) => (total ? Math.round((par
 
 export const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0');
 
-/** Score d'échecs : 1 par victoire, ½ par nulle. */
-export function formatScore(points: number): string {
-  const whole = Math.floor(points);
-  return points === whole ? String(whole) : `${whole || ''}½`;
-}
-
 /** Dernière valeur de chaque jour, pour des courbes lisibles. */
 export function dailyLast<T extends { date: number }>(points: T[]): T[] {
   const days = new Map<string, T>();

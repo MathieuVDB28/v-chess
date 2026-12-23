@@ -10,7 +10,6 @@ import {
   fetchArchive,
   fetchArchives,
   fetchRecentGames,
-  formatScore,
   longestStreak,
   percent,
   tally,
@@ -165,7 +164,7 @@ export default function ComparePage() {
 
       {!progress && !error && games === null && (
         <Notice title="Choisis un adversaire">
-          V-Chess retrouve toutes les parties jouées entre vous et compte les points comme dans un match.
+          V-Chess retrouve toutes les parties jouées entre vous et compte les victoires de chacun.
         </Notice>
       )}
 
@@ -178,14 +177,19 @@ export default function ComparePage() {
           <section className="versus jade">
             <div className="min-w-0">
               <div className="break-words text-[clamp(15px,2vw,20px)] font-semibold">{name}</div>
-              <div className="figure">{formatScore(results.wins + results.draws / 2)}</div>
+              <div className="figure">{results.wins}</div>
+              <div className="hint">victoire{results.wins > 1 ? 's' : ''}</div>
             </div>
-            <span className="hint">{results.total} partie{results.total > 1 ? 's' : ''}</span>
+            <div className="hint text-center">
+              <div>{results.total} partie{results.total > 1 ? 's' : ''}</div>
+              <div>{results.draws} nulle{results.draws > 1 ? 's' : ''}</div>
+            </div>
             <div className="min-w-0">
               <Link href={`/chesscom/user/${opponent}`} className="break-words text-[clamp(15px,2vw,20px)] font-semibold underline underline-offset-4">
                 {opponent}
               </Link>
-              <div className="figure">{formatScore(results.losses + results.draws / 2)}</div>
+              <div className="figure">{results.losses}</div>
+              <div className="hint">victoire{results.losses > 1 ? 's' : ''}</div>
             </div>
           </section>
 

@@ -93,11 +93,11 @@ export default function Home() {
             </svg>
           </div>
         </Feature>
-        <Feature title="Le vrai score contre tes rivaux" text="Entre un pseudo : V-Chess retrouve toutes vos parties et compte les points comme dans un match.">
+        <Feature title="Le vrai score contre tes rivaux" text="Entre un pseudo : V-Chess retrouve toutes vos parties et compte les victoires de chacun.">
           <div className="versus jade" aria-hidden="true">
-            <div><div className="font-semibold">Toi</div><div className="figure">12½</div></div>
-            <span className="hint">contre</span>
-            <div><div className="font-semibold">Ton rival</div><div className="figure">9½</div></div>
+            <div><div className="font-semibold">Toi</div><div className="figure">12</div><div className="hint">victoires</div></div>
+            <div className="hint text-center"><div>24 parties</div><div>3 nulles</div></div>
+            <div><div className="font-semibold">Ton rival</div><div className="figure">9</div><div className="hint">victoires</div></div>
           </div>
         </Feature>
         <Feature title="Un objectif, une date, un cap" text="Fixe un Elo à atteindre. Tu vois chaque jour si tu es en avance ou en retard sur ton rythme.">
