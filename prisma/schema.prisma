@@ -73,7 +73,8 @@ model VerificationToken {
 model Goal {
   id            String   @id @default(cuid())
   userId        String
-  gameMode      String   // bullet, blitz, rapid, daily
+  platform      String   @default("chesscom") // chesscom, lichess
+  gameMode      String   // bullet, blitz, rapid, daily (classical sur Lichess)
   startRating   Int      // ELO de départ
   targetRating  Int      // ELO à atteindre
   targetDate    DateTime // Date cible pour atteindre l'objectif

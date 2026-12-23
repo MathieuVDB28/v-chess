@@ -15,12 +15,62 @@ interface ChessComGame {
   black: { username: string; rating: number };
 }
 
-const GAME_MODE_MAP: Record<string, keyof ChessComStats> = {
-  daily: 'chess_daily',
-  rapid: 'chess_rapid',
-  blitz: 'chess_blitz',
-  bullet: 'chess_bullet',
-};
+interface Accounts {
+  chesscom: string;
+  lichess: string;
+}
+
+type Ratings = Record<string, number | undefined>;
+
+/** Elo actuels du joueur par cadence, ou null si le site ne répond pas. */
+async function fetchRatings(platform: keyof Accounts, username: string): Promise<Ratings | null> {
+  if (!username) return null;
+  if (platform === 'lichess') {
+    const response = await fetch(`https://lichess.org/api/user/${encodeURIComponent(username)}`);
+    if (!response.ok) return null;
+    const { perfs = {} } = await response.json();
+    const { bullet, blitz, rapid, classical, correspondence } = perfs;
+    return {
+      bullet: bullet?.rating,
+      blitz: blitz?.rating,
+      rapid: rapid?.rating,
+      classical: classical?.rating,
+      daily: correspondence?.rating,
+    };
+  }
+
+  const response = await fetch(`https://api.chess.com/pub/player/${username}/stats`);
+  if (!response.ok) return null;
+  const stats: ChessComStats = await response.json();
+  return {
+    bullet: stats.chess_bullet?.last?.rating,
+    blitz: stats.chess_blitz?.last?.rating,
+    rapid: stats.chess_rapid?.last?.rating,
+    daily: stats.chess_daily?.last?.rating,
+  };
+}
+
+/** Retrouve le compte et l'Elo qui correspondent à la plateforme d'un objectif, avec une seule lecture par site. */
+function goalReader(accounts: Accounts) {
+  const loaded = new Map<string, Promise<Ratings | null>>();
+  return async (goal: { platform: string; gameMode: string; startRating: number }) => {
+    const platform = goal.platform === 'lichess' ? 'lichess' : 'chesscom';
+    const username = accounts[platform];
+    if (!loaded.has(platform)) loaded.set(platform, fetchRatings(platform, username));
+    const ratings = await loaded.get(platform)!;
+    if (!ratings) return null; // Elo inconnu : surtout ne rien conclure sur l'objectif
+
+    const mode = platform === 'lichess' && goal.gameMode === 'daily' ? 'correspondance' : goal.gameMode;
+    return {
+      platform,
+      username,
+      currentRating: ratings[goal.gameMode] || goal.startRating,
+      modeLabel: platform === 'lichess' ? `${mode} sur Lichess` : mode,
+    } as const;
+  };
+}
+
+type GoalReader = ReturnType<typeof goalReader>;
 
 // Helper to check if notification was already sent recently
 async function wasRecentlySent(userId: string, type: NotificationType, relatedId?: string, withinHours = 24): Promise<boolean> {
@@ -38,7 +88,7 @@ async function wasRecentlySent(userId: string, type: NotificationType, relatedId
 
 // ========== GOAL DETECTORS ==========
 
-export async function checkGoalReminders(userId: string, username: string) {
+export async function checkGoalReminders(userId: string, readGoal: GoalReader) {
   const activeGoals = await prisma.goal.findMany({
     where: { userId, status: 'active' },
   });
@@ -48,19 +98,16 @@ export async function checkGoalReminders(userId: string, username: string) {
   for (const goal of activeGoals) {
     const daysRemaining = Math.ceil((new Date(goal.targetDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 
-    // Fetch current rating
-    const statsResponse = await fetch(`https://api.chess.com/pub/player/${username}/stats`);
-    if (!statsResponse.ok) continue;
-    const stats: ChessComStats = await statsResponse.json();
-
-    const gameModeKey = GAME_MODE_MAP[goal.gameMode];
-    const currentRating = stats[gameModeKey]?.last?.rating || goal.startRating;
+    const current = await readGoal(goal);
+    if (!current) continue;
+    const { platform, username, currentRating, modeLabel } = current;
     const progressPercent = Math.round(((currentRating - goal.startRating) / (goal.targetRating - goal.startRating)) * 100);
 
     const context: NotificationContext = {
       userId,
+      platform,
       username,
-      gameMode: goal.gameMode,
+      gameMode: modeLabel,
       rating: currentRating,
       targetRating: goal.targetRating,
       goalId: goal.id,
@@ -88,7 +135,7 @@ export async function checkGoalReminders(userId: string, username: string) {
   }
 }
 
-export async function checkGoalProgress(userId: string, username: string) {
+export async function checkGoalProgress(userId: string, readGoal: GoalReader) {
   const activeGoals = await prisma.goal.findMany({
     where: { userId, status: 'active' },
   });
@@ -100,19 +147,16 @@ export async function checkGoalProgress(userId: string, username: string) {
     const elapsed = now.getTime() - new Date(goal.createdAt).getTime();
     const timeProgress = (elapsed / totalDuration) * 100;
 
-    // Fetch current rating
-    const statsResponse = await fetch(`https://api.chess.com/pub/player/${username}/stats`);
-    if (!statsResponse.ok) continue;
-    const stats: ChessComStats = await statsResponse.json();
-
-    const gameModeKey = GAME_MODE_MAP[goal.gameMode];
-    const currentRating = stats[gameModeKey]?.last?.rating || goal.startRating;
+    const current = await readGoal(goal);
+    if (!current) continue;
+    const { platform, username, currentRating, modeLabel } = current;
     const ratingProgress = ((currentRating - goal.startRating) / (goal.targetRating - goal.startRating)) * 100;
 
     const context: NotificationContext = {
       userId,
+      platform,
       username,
-      gameMode: goal.gameMode,
+      gameMode: modeLabel,
       rating: currentRating,
       targetRating: goal.targetRating,
       goalId: goal.id,
@@ -150,7 +194,7 @@ export async function checkGoalProgress(userId: string, username: string) {
   }
 }
 
-export async function checkWeeklyProgress(userId: string, username: string) {
+export async function checkWeeklyProgress(userId: string, readGoal: GoalReader) {
   // Send every Monday at noon (checked by cron)
   const today = new Date();
   if (today.getDay() !== 1) return; // Not Monday
@@ -160,21 +204,19 @@ export async function checkWeeklyProgress(userId: string, username: string) {
   });
 
   for (const goal of activeGoals) {
-    if (await wasRecentlySent(userId, NotificationType.WEEKLY_PROGRESS, goal.gameMode, 6 * 24)) continue;
+    const weeklyKey = goal.platform === 'lichess' ? `lichess-${goal.gameMode}` : goal.gameMode;
+    if (await wasRecentlySent(userId, NotificationType.WEEKLY_PROGRESS, weeklyKey, 6 * 24)) continue;
 
-    const statsResponse = await fetch(`https://api.chess.com/pub/player/${username}/stats`);
-    if (!statsResponse.ok) continue;
-    const stats: ChessComStats = await statsResponse.json();
-
-    const gameModeKey = GAME_MODE_MAP[goal.gameMode];
-    const currentRating = stats[gameModeKey]?.last?.rating || goal.startRating;
+    const current = await readGoal(goal);
+    if (!current) continue;
+    const { platform, username, currentRating, modeLabel } = current;
 
     // Get last week's rating from notification log
     const lastWeekLog = await prisma.notificationLog.findFirst({
       where: {
         userId,
         type: NotificationType.WEEKLY_PROGRESS,
-        relatedId: goal.gameMode,
+        relatedId: weeklyKey,
       },
       orderBy: { sentAt: 'desc' },
     });
@@ -184,14 +226,15 @@ export async function checkWeeklyProgress(userId: string, username: string) {
 
     const context: NotificationContext = {
       userId,
+      platform,
       username,
-      gameMode: goal.gameMode,
+      gameMode: modeLabel,
       rating: currentRating,
       ratingChange,
     };
 
     const notification = buildNotification(NotificationType.WEEKLY_PROGRESS, context);
-    await sendPushNotification(userId, notification, NotificationType.WEEKLY_PROGRESS, goal.gameMode, { rating: currentRating, ratingChange });
+    await sendPushNotification(userId, notification, NotificationType.WEEKLY_PROGRESS, weeklyKey, { rating: currentRating, ratingChange });
   }
 }
 
@@ -384,14 +427,16 @@ export async function checkInactivity(userId: string, username: string) {
 }
 
 // Main function to run all checks
-export async function runAllNotificationChecks(userId: string, username: string) {
+export async function runAllNotificationChecks(userId: string, accounts: Accounts) {
+  const username = accounts.chesscom;
+  const readGoal = goalReader(accounts);
   console.log(`Running notification checks for user ${username} (${userId})`);
 
   try {
     await Promise.all([
-      checkGoalReminders(userId, username),
-      checkGoalProgress(userId, username),
-      checkWeeklyProgress(userId, username),
+      checkGoalReminders(userId, readGoal),
+      checkGoalProgress(userId, readGoal),
+      checkWeeklyProgress(userId, readGoal),
       checkStreaks(userId, username),
       checkRatingChanges(userId, username),
       checkInactivity(userId, username),

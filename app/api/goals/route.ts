@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import prisma from '../../../lib/prisma';
 import { authOptions } from '../../../pages/api/auth/[...nextauth]';
 import { checkGoalLimit } from '../../../lib/subscription/checkLimits';
+import { GOAL_MODES, isPlatform } from '../../../lib/chess/games';
 
 // GET /api/goals - Récupérer tous les goals de l'utilisateur connecté
 export async function GET(req: NextRequest) {
@@ -71,7 +72,8 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { gameMode, startRating, targetRating, targetDate } = body;
+    // Sans plateforme : objectif créé hors ligne par une ancienne version du site
+    const { platform = 'chesscom', gameMode, startRating, targetRating, targetDate } = body;
 
     // Validation
     if (!gameMode || !startRating || !targetRating || !targetDate) {
@@ -81,7 +83,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!['bullet', 'blitz', 'rapid', 'daily'].includes(gameMode)) {
+    if (!isPlatform(platform)) {
+      return NextResponse.json({ error: 'Plateforme invalide' }, { status: 400 });
+    }
+
+    if (!GOAL_MODES[platform].includes(gameMode)) {
       return NextResponse.json(
         { error: 'Mode de jeu invalide' },
         { status: 400 }
@@ -107,6 +113,7 @@ export async function POST(req: NextRequest) {
     const goal = await prisma.goal.create({
       data: {
         userId: user.id,
+        platform,
         gameMode,
         startRating: parseInt(startRating),
         targetRating: parseInt(targetRating),

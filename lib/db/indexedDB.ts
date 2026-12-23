@@ -34,6 +34,7 @@ interface VChessDB extends DBSchema {
     value: {
       id: string;
       userId: string;
+      platform?: 'chesscom' | 'lichess';
       gameMode: string;
       startRating: number;
       targetRating: number;
