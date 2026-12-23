@@ -60,6 +60,7 @@ export const authOptions: NextAuthOptions = {
                     email: user.email,
                     image: user.image || undefined,
                     chesscom_username: user.chesscom_username,
+                    lichess_username: user.lichess_username,
                     plan: effectivePlan,
                     subscriptionStatus: user.subscription?.status || 'none',
                     trialEnd: user.subscription?.trialEnd?.toISOString() || null,
@@ -82,19 +83,25 @@ export const authOptions: NextAuthOptions = {
             if (user) {
                 token.id = user.id;
                 token.chesscom_username = user.chesscom_username;
+                token.lichess_username = user.lichess_username ?? "";
                 token.plan = user.plan;
                 token.subscriptionStatus = user.subscriptionStatus;
                 token.trialEnd = user.trialEnd;
             }
             // Après une modification du profil : on relit la base, jamais les données envoyées par le client
-            if (trigger === "update" && token.id) {
+            // Les sessions ouvertes avant l'arrivée de Lichess récupèrent aussi leur pseudo ici
+            if (token.id && (trigger === "update" || token.lichess_username === undefined)) {
                 const fresh = await prisma.user.findUnique({
                     where: { id: token.id as string },
-                    select: { email: true, chesscom_username: true },
+                    select: { email: true, chesscom_username: true, lichess_username: true },
+                }).catch((error) => {
+                    console.error("Erreur lors de la lecture du profil:", error);
+                    return null; // la session reste valable, on réessaiera au prochain appel
                 });
                 if (fresh) {
                     token.email = fresh.email;
                     token.chesscom_username = fresh.chesscom_username;
+                    token.lichess_username = fresh.lichess_username ?? "";
                 }
             }
             return token;
@@ -103,6 +110,7 @@ export const authOptions: NextAuthOptions = {
             if (session.user) {
                 session.user.id = token.id as string;
                 session.user.chesscom_username = token.chesscom_username as string;
+                session.user.lichess_username = token.lichess_username;
                 session.user.plan = token.plan as string;
                 session.user.subscriptionStatus = token.subscriptionStatus as string;
                 session.user.trialEnd = token.trialEnd as string | null;

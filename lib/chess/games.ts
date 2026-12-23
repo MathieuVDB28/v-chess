@@ -1,28 +1,37 @@
-// Lecture des parties Chess.com, dans un format commun à toutes les pages.
+// Parties au format commun à toutes les pages, et lecture des archives Chess.com.
+// Pour lire un joueur quelle que soit la plateforme, passer par platform.ts.
 
 const API = 'https://api.chess.com/pub/player';
+
+export type Platform = 'chesscom' | 'lichess';
 
 export type Outcome = 'win' | 'draw' | 'loss';
 
 export interface PlayedGame {
+  platform: Platform;
   url: string;
   endTime: number; // millisecondes
   timeClass: string;
   isWhite: boolean;
   rating: number;
   opponent: string;
+  opponentKnown: boolean; // faux contre l'ordinateur ou un joueur anonyme
   opponentRating: number;
   outcome: Outcome;
   reason: string;
 }
 
 interface RawPlayer {
+  known?: boolean;
   username: string;
   rating: number;
   result: string;
 }
 
-interface RawGame {
+export interface RawGame {
+  platform?: Platform; // Chess.com si absent
+  rules: string;
+  pgn?: string;
   url: string;
   end_time: number;
   time_class: string;
@@ -30,7 +39,7 @@ interface RawGame {
   black: RawPlayer;
 }
 
-const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
+const DRAWS = new Set(['draw', 'agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
 const REASONS: Record<string, string> = {
   checkmated: 'par mat',
@@ -49,8 +58,12 @@ export const TIME_CLASSES: Record<string, string> = {
   bullet: 'Bullet',
   blitz: 'Blitz',
   rapid: 'Rapid',
+  classical: 'Classique',
   daily: 'Daily',
 };
+
+export const timeClassLabel = (timeClass: string, platform: Platform) =>
+  platform === 'lichess' && timeClass === 'daily' ? 'Correspondance' : TIME_CLASSES[timeClass] ?? timeClass;
 
 export function outcomeOf(result: string): Outcome {
   if (result === 'win') return 'win';
@@ -64,12 +77,14 @@ export function toPlayedGame(game: RawGame, username: string): PlayedGame {
   const outcome = outcomeOf(me.result);
 
   return {
+    platform: game.platform ?? 'chesscom',
     url: game.url,
     endTime: game.end_time * 1000,
     timeClass: game.time_class,
     isWhite,
     rating: me.rating,
     opponent: other.username,
+    opponentKnown: other.known ?? true,
     opponentRating: other.rating,
     outcome,
     reason: REASONS[outcome === 'win' ? other.result : me.result] ?? '',

@@ -1,6 +1,7 @@
 // ============ Existing types (extracted from stats/page.tsx) ============
 
 export interface Game {
+  platform?: 'chesscom' | 'lichess';
   end_time: number;
   white: {
     username: string;
@@ -62,7 +63,7 @@ export interface Milestone {
 }
 
 export type TimeFilter = '7d' | '1m' | '3m' | '6m' | '1y' | 'all';
-export type GameMode = 'bullet' | 'blitz' | 'rapid' | 'daily';
+export type GameMode = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily';
 
 // ============ New types for advanced analytics ============
 

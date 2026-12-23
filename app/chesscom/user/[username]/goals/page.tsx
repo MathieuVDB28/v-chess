@@ -19,7 +19,7 @@ type PlayerStats = Record<string, { last?: { rating: number } } | undefined>;
 type Draft = Pick<Goal, 'gameMode' | 'startRating' | 'targetRating' | 'targetDate'>;
 
 const DAY = 24 * 60 * 60 * 1000;
-const MODES = Object.entries(TIME_CLASSES).map(([value, label]) => ({ value, label }));
+const MODES = ['bullet', 'blitz', 'rapid', 'daily'].map((value) => ({ value, label: TIME_CLASSES[value] }));
 
 function project(goal: Goal, current: number) {
   const from = new Date(goal.createdAt).getTime();

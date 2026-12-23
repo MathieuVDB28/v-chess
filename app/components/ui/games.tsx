@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { Clock, Flash, Rocket, SunLight } from 'iconoir-react';
-import { TIME_CLASSES, describeTally, formatDate, tally, type Outcome, type PlayedGame } from '@/lib/chess/games';
+import { Clock, Flash, Hourglass, Rocket, SunLight } from 'iconoir-react';
+import { PLATFORMS, profilePath } from '@/lib/chess/platform';
+import { describeTally, formatDate, tally, timeClassLabel, type Outcome, type PlayedGame } from '@/lib/chess/games';
 
 const LETTER: Record<Outcome, string> = { win: 'V', draw: 'N', loss: 'D' };
 export const OUTCOME_LABEL: Record<Outcome, string> = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' };
@@ -9,7 +10,7 @@ export const OUTCOME_LABEL: Record<Outcome, string> = { win: 'Victoire', draw: '
 const TILE: Record<Outcome, string> = { win: 'tile-win', draw: 'tile-draw', loss: 'tile-loss' };
 const BAR: Record<Outcome, string> = { win: 'form-win', draw: 'form-draw', loss: 'form-loss' };
 
-const ICONS: Record<string, typeof Rocket> = { bullet: Rocket, blitz: Flash, rapid: Clock, daily: SunLight };
+const ICONS: Record<string, typeof Rocket> = { bullet: Rocket, blitz: Flash, rapid: Clock, classical: Hourglass, daily: SunLight };
 
 export function TimeClassIcon({ timeClass }: { timeClass: string }) {
   const Icon = ICONS[timeClass] ?? Clock;
@@ -46,17 +47,24 @@ export function GameList({ games }: { games: PlayedGame[] }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-1.5">
               <i className={`piece ${game.isWhite ? '' : 'piece-black'}`} title={game.isWhite ? 'Blancs' : 'Noirs'} />
-              <Link href={`/chesscom/user/${game.opponent}`} className="min-w-0 break-words font-semibold hover:text-primary">
-                {game.opponent}
-              </Link>
-              <span className="text-muted-foreground">{game.opponentRating}</span>
+              {game.opponentKnown ? (
+                <Link href={profilePath(game.platform, game.opponent)} className="min-w-0 break-words font-semibold hover:text-primary">
+                  {game.opponent}
+                </Link>
+              ) : (
+                <span className="font-semibold">{game.opponent}</span>
+              )}
+              {game.opponentRating > 0 && <span className="text-muted-foreground">{game.opponentRating}</span>}
             </div>
             <div className="hint">
-              {OUTCOME_LABEL[game.outcome]} {game.reason}, {TIME_CLASSES[game.timeClass] ?? game.timeClass},{' '}
-              {formatDate(game.endTime)}
+              {[
+                `${OUTCOME_LABEL[game.outcome]} ${game.reason}`.trim(),
+                timeClassLabel(game.timeClass, game.platform),
+                formatDate(game.endTime),
+              ].join(', ')}
             </div>
           </div>
-          <a className="btn btn-ghost" href={game.url} target="_blank" rel="noopener noreferrer" aria-label={`Voir la partie contre ${game.opponent} sur Chess.com`}>
+          <a className="btn btn-ghost" href={game.url} target="_blank" rel="noopener noreferrer" aria-label={`Voir la partie contre ${game.opponent} sur ${PLATFORMS[game.platform]}`}>
             Voir
           </a>
         </li>

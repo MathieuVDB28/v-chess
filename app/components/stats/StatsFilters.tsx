@@ -1,5 +1,6 @@
 import { Download } from 'iconoir-react';
 import { Segmented } from '@/app/components/ui';
+import { timeClassLabel, type Platform } from '@/lib/chess/games';
 import type { TimeFilter, GameMode } from '@/types/stats';
 
 const TIME_FILTERS: { value: TimeFilter; label: string }[] = [
@@ -11,14 +12,9 @@ const TIME_FILTERS: { value: TimeFilter; label: string }[] = [
   { value: 'all', label: 'Tout' },
 ];
 
-const GAME_MODES: { value: GameMode; label: string }[] = [
-  { value: 'bullet', label: 'Bullet' },
-  { value: 'blitz', label: 'Blitz' },
-  { value: 'rapid', label: 'Rapid' },
-  { value: 'daily', label: 'Daily' },
-];
-
 interface StatsFiltersProps {
+  platform: Platform;
+  modes: GameMode[];
   timeFilter: TimeFilter;
   setTimeFilter: (filter: TimeFilter) => void;
   gameModeFilter: GameMode;
@@ -27,6 +23,8 @@ interface StatsFiltersProps {
 }
 
 export default function StatsFilters({
+  platform,
+  modes,
   timeFilter,
   setTimeFilter,
   gameModeFilter,
@@ -36,7 +34,7 @@ export default function StatsFilters({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2.5">
       <Segmented label="Période" options={TIME_FILTERS} value={timeFilter} onChange={setTimeFilter} />
-      <Segmented label="Cadence" options={GAME_MODES} value={gameModeFilter} onChange={setGameModeFilter} />
+      <Segmented label="Cadence" options={modes.map((value) => ({ value, label: timeClassLabel(value, platform) }))} value={gameModeFilter} onChange={setGameModeFilter} />
       <button type="button" className="btn" onClick={onExport}>
         <Download className="h-5 w-5" />
         Exporter en CSV
