@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import bcrypt from "bcryptjs";
 import prisma from "../../../lib/prisma";
 import { calculateTrialEnd } from "../../../lib/subscription/getSubscription";
+import { FEATURES } from "../../../lib/features";
 
 export default async function handler(
     req: NextApiRequest,
@@ -50,24 +51,26 @@ export default async function handler(
             },
         });
 
-        // Créer l'abonnement avec période d'essai PRO de 14 jours
-        const trialEnd = calculateTrialEnd();
-        await prisma.subscription.create({
-            data: {
-                userId: user.id,
-                plan: 'free',
-                status: 'trialing',
-                trialStart: new Date(),
-                trialEnd: trialEnd,
-            },
-        });
+        if (FEATURES.billing) {
+            // Créer l'abonnement avec période d'essai PRO de 14 jours
+            const trialEnd = calculateTrialEnd();
+            await prisma.subscription.create({
+                data: {
+                    userId: user.id,
+                    plan: 'free',
+                    status: 'trialing',
+                    trialStart: new Date(),
+                    trialEnd: trialEnd,
+                },
+            });
 
-        // Créer le quota d'utilisation
-        await prisma.usageQuota.create({
-            data: {
-                userId: user.id,
-            },
-        });
+            // Créer le quota d'utilisation
+            await prisma.usageQuota.create({
+                data: {
+                    userId: user.id,
+                },
+            });
+        }
 
         // Réponse de succès
         return res.status(201).json({
