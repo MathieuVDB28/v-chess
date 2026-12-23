@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import prisma from '../../../../lib/prisma';
+import { GOAL_MODES, isPlatform } from '../../../../lib/chess/games';
 import { authOptions } from '../../../../pages/api/auth/[...nextauth]';
 
 // GET /api/goals/[id] - Récupérer un goal spécifique
@@ -80,7 +81,8 @@ export async function PATCH(
     const { gameMode, startRating, targetRating, targetDate, status } = body;
 
     // Validation
-    if (gameMode && !['bullet', 'blitz', 'rapid', 'daily'].includes(gameMode)) {
+    const platform = isPlatform(existingGoal.platform) ? existingGoal.platform : 'chesscom';
+    if (gameMode && !GOAL_MODES[platform].includes(gameMode)) {
       return NextResponse.json(
         { error: 'Mode de jeu invalide' },
         { status: 400 }

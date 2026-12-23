@@ -65,6 +65,14 @@ export const TIME_CLASSES: Record<string, string> = {
 export const timeClassLabel = (timeClass: string, platform: Platform) =>
   platform === 'lichess' && timeClass === 'daily' ? 'Correspondance' : TIME_CLASSES[timeClass] ?? timeClass;
 
+/** Cadences proposées pour un objectif. */
+export const GOAL_MODES: Record<Platform, string[]> = {
+  chesscom: ['bullet', 'blitz', 'rapid', 'daily'],
+  lichess: ['bullet', 'blitz', 'rapid', 'classical', 'daily'],
+};
+
+export const isPlatform = (value: unknown): value is Platform => value === 'chesscom' || value === 'lichess';
+
 export function outcomeOf(result: string): Outcome {
   if (result === 'win') return 'win';
   return DRAWS.has(result) ? 'draw' : 'loss';

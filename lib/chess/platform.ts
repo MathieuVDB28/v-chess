@@ -272,6 +272,12 @@ export async function fetchLatest(platform: Platform, username: string, signal?:
   return fetchRecentGames(username, { count: 64, since: Date.now() - 90 * DAY });
 }
 
+/** Parties jouées depuis une date, pour suivre un objectif. */
+export async function fetchSince(platform: Platform, username: string, since: number, signal?: AbortSignal): Promise<PlayedGame[]> {
+  if (platform === 'lichess') return played(await lichessGames(username, { rated: true, since, max: 500 }, signal), username);
+  return fetchRecentGames(username, { since, maxMonths: 24 });
+}
+
 /** Mois à proposer, du plus ancien au plus récent. Chaque valeur se termine par /AAAA/MM. */
 export async function fetchMonths(platform: Platform, username: string, signal?: AbortSignal): Promise<string[]> {
   if (platform === 'chesscom') return fetchArchives(username);

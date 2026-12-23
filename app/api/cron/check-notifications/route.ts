@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       select: {
         id: true,
         chesscom_username: true,
+        lichess_username: true,
         notificationSettings: true,
       },
     });
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
           });
         }
 
-        await runAllNotificationChecks(user.id, user.chesscom_username);
+        await runAllNotificationChecks(user.id, { chesscom: user.chesscom_username, lichess: user.lichess_username });
         totalChecked++;
       } catch (error) {
         console.error(`Error checking notifications for user ${user.chesscom_username}:`, error);

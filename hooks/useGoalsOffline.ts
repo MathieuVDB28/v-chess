@@ -8,6 +8,7 @@ import { offlineQueueManager } from '@/lib/sync/offlineQueueManager';
 export interface Goal {
   id: string;
   userId: string;
+  platform?: 'chesscom' | 'lichess'; // Chess.com si absent
   gameMode: string;
   startRating: number;
   targetRating: number;
