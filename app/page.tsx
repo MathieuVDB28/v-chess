@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { DemoBoard } from '@/app/components/ui/games';
 import { playerUrl } from '@/lib/chess/games';
 
 export default function Home() {
@@ -45,7 +44,8 @@ export default function Home() {
 
   return (
     <>
-      <div className="jade">
+      <div className="landing">
+        <Image src="/img/auth-chess.webp" alt="" fill priority sizes="(max-width: 760px) 100vw, 60vw" className="landing-image" />
         <Navbar onJade />
         <section className="landing-hero">
           <div className="grid max-w-[600px] content-center gap-6 pb-9 pr-4 pt-5 md:pb-16 md:pr-0 md:pt-10">
@@ -78,7 +78,6 @@ export default function Home() {
             </div>
             <p className="hint">Gratuit. <Link className="text-white underline underline-offset-4" href="/auth/signup">Créer un compte</Link></p>
           </div>
-          <DemoBoard />
         </section>
       </div>
 

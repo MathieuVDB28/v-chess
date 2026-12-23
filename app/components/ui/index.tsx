@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Xmark } from 'iconoir-react';
-import type { Tally } from '@/lib/chess/games';
+import { describeTally, type Tally } from '@/lib/chess/games';
 
 export function PageHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
@@ -65,7 +65,7 @@ export function Figure({ label, value, children }: { label: string; value: React
 export function OutcomeBar({ tally }: { tally: Tally }) {
   const width = (part: number) => `${tally.total ? (part / tally.total) * 100 : 0}%`;
   return (
-    <div className="bar" role="img" aria-label={`${tally.wins} victoires, ${tally.draws} nulles, ${tally.losses} défaites`}>
+    <div className="bar" role="img" aria-label={describeTally(tally)}>
       <i style={{ width: width(tally.wins), background: 'var(--win)' }} />
       <i style={{ width: width(tally.draws), background: 'var(--draw)' }} />
       <i style={{ width: width(tally.losses), background: 'var(--loss)' }} />

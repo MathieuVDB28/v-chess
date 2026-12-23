@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Figure, Loading, Notice, PageHead } from '@/app/components/ui';
-import { GameList, Strip } from '@/app/components/ui/games';
+import { FormStrip, GameList } from '@/app/components/ui/games';
 import { fetchArchive, fetchArchives, percent, tally, type PlayedGame } from '@/lib/chess/games';
 
 function monthLabel(archive: string) {
@@ -85,7 +85,7 @@ export default function GamesPage() {
             <Figure label="Taux de victoire" value={`${percent(results.wins, results.total)} %`} />
           </section>
           <section className="panel">
-            <Strip games={games} />
+            <FormStrip games={games} />
             <GameList games={[...games].reverse()} />
           </section>
         </>
