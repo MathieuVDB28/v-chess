@@ -4,6 +4,16 @@ import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import prisma from "../../../lib/prisma";
 import { getEffectivePlan } from "../../../lib/subscription/getSubscription";
+import { FEATURES } from "../../../lib/features";
+
+// Les tables d'abonnement ne sont lues que si la facturation est activée
+const findUserByEmail = async (email: string) => {
+    if (FEATURES.billing) {
+        return prisma.user.findUnique({ where: { email }, include: { subscription: true } });
+    }
+    const user = await prisma.user.findUnique({ where: { email } });
+    return user && { ...user, subscription: null };
+};
 
 export const authOptions: NextAuthOptions = {
     adapter: PrismaAdapter(prisma),
@@ -19,10 +29,11 @@ export const authOptions: NextAuthOptions = {
                     throw new Error("Email et mot de passe requis");
                 }
 
-                // Recherche de l'utilisateur par email avec subscription
-                const user = await prisma.user.findUnique({
-                    where: { email: credentials.email },
-                    include: { subscription: true }
+                // Recherche de l'utilisateur par email
+                const user = await findUserByEmail(credentials.email).catch((error) => {
+                    // Le message de Prisma part dans les logs, jamais à l'écran
+                    console.error("Erreur lors de la connexion:", error);
+                    throw new Error("La connexion est momentanément indisponible. Réessaie dans quelques minutes.");
                 });
 
                 // Vérifier si l'utilisateur existe

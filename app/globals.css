@@ -219,8 +219,11 @@
   .feature:nth-child(even) > :first-child { order: 2; }
   .feature .versus .figure { font-size: clamp(36px, 4.6vw, 58px); }
   .auth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 100vh; }
-  .auth-side { display: grid; align-content: space-between; gap: 32px; padding: 24px 5vw 0; overflow: hidden; }
-  .auth-side .board { width: 120%; padding-bottom: 40px; }
+  .auth-side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 3vw 40px; overflow: hidden; background: #00291c; color: #fff; }
+  .auth-side > :not(.auth-image) { position: relative; z-index: 1; }
+  .auth-side::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#00291c66, transparent 22%, transparent 48%, #001a12d9 84%, #001a12); }
+  .auth-side p { max-width: 22ch; font-size: clamp(22px, 2.2vw, 32px); font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+  .auth-image { object-fit: cover; object-position: 45% 50%; }
 
   @media (max-width: 1080px) {
     .profile { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); }
@@ -243,8 +246,8 @@
     .landing-hero .board { width: calc(100vw - 32px); padding: 0 0 32px; }
     .feature:nth-child(even) > :first-child { order: 0; }
     .auth { min-height: 0; }
-    .auth-side { padding: 20px 16px; }
-    .auth-side .board, .auth-side p { display: none; }
+    .auth-side { position: relative; height: auto; padding: 20px 16px; }
+    .auth-side p, .auth-image { display: none; }
     .figures, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .figures > div:nth-child(3) { border-left: 0; }
     .figures > div:nth-child(n + 3) { border-top: 1px solid hsl(var(--border)); }
