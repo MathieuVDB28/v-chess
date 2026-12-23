@@ -8,7 +8,7 @@ interface GameModeComparisonProps {
 export default function GameModeComparison({ ratings, winRateByMode }: GameModeComparisonProps) {
   const highest = Math.max(1, ...ratings.map(({ rating }) => rating));
   return (
-    <div className="grid gap-[18px] md:grid-cols-2">
+    <div className="wide-labels grid gap-[18px] md:grid-cols-2">
       <Panel title="Elo par cadence">
         {ratings.map(({ name, rating }) => (
           <BarRow key={name} label={name} width={(rating / highest) * 100} value={rating} />

@@ -50,16 +50,18 @@ export default withPWA({
       },
     },
     {
-      urlPattern: /^https:\/\/lichess\.org\/api\/.*/i,
-      handler: 'CacheFirst',
+      // Le réseau d'abord, le cache seulement hors ligne. Les statistiques gèrent leur propre stockage.
+      urlPattern: ({ url }) => url.origin === 'https://lichess.org' && !url.searchParams.has('opening'),
+      handler: 'NetworkFirst',
       options: {
-        cacheName: 'lichess-api',
+        cacheName: 'lichess-live',
+        networkTimeoutSeconds: 10,
         expiration: {
-          maxEntries: 100,
+          maxEntries: 60,
           maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
         },
         cacheableResponse: {
-          statuses: [0, 200],
+          statuses: [200],
         },
       },
     },

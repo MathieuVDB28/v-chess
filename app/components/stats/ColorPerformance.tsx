@@ -11,7 +11,7 @@ export default function ColorPerformance({ stats }: { stats: Stats }) {
       {rows.map(({ label, piece, rate, games }) => (
         <div key={label}>
           <BarRow label={<><i className={piece} />{label}</>} width={rate} value={`${Math.round(rate)} %`} />
-          <p className="hint mt-1">{games} parties</p>
+          <p className="hint mt-1">{games} partie{games > 1 ? 's' : ''}</p>
         </div>
       ))}
     </Panel>

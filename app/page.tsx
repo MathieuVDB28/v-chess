@@ -7,12 +7,14 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { playerUrl } from '@/lib/chess/games';
+import type { Platform } from '@/lib/chess/games';
+import { PLATFORMS, fetchPlayer, profilePath } from '@/lib/chess/platform';
 
 export default function Home() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [username, setUsername] = useState('');
+  const [platform, setPlatform] = useState<Platform>('chesscom');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,16 +32,12 @@ export default function Home() {
     setChecking(true);
     setError(null);
     try {
-      const response = await fetch(playerUrl(wanted));
-      if (response.ok) {
-        router.push(`/chesscom/user/${encodeURIComponent(wanted)}`);
-        return;
-      }
-      setError(response.status === 404 ? `Aucun joueur « ${wanted} » sur Chess.com.` : 'Chess.com ne répond pas, réessaie dans un instant.');
-    } catch {
-      setError('Chess.com ne répond pas, réessaie dans un instant.');
+      await fetchPlayer(platform, wanted);
+      router.push(profilePath(platform, wanted));
+    } catch (err) {
+      setError(err instanceof Error ? `${err.message}.` : 'La recherche a échoué, réessaie.');
+      setChecking(false);
     }
-    setChecking(false);
   };
 
   return (
@@ -51,22 +49,30 @@ export default function Home() {
           <div className="grid max-w-[600px] content-center gap-6 pb-9 pr-4 pt-5 md:pb-16 md:pr-0 md:pt-10">
             <h1 className="title">Vois enfin si tu progresses aux échecs</h1>
             <p className="max-w-[46ch] text-lg text-[color:var(--on-jade-muted)]">
-              V-Chess lit tes parties Chess.com et les transforme en courbes, en face-à-face et en objectifs à tenir.
+              V-Chess lit tes parties Chess.com et Lichess et les transforme en courbes, en face-à-face et en objectifs à tenir.
             </p>
             <div id="search" className="grid gap-3 rounded-[22px] bg-white/10 p-4">
-              <div className="flex flex-wrap gap-2 text-[14.5px] font-semibold">
-                <span className="flex min-h-11 items-center gap-2 rounded-full bg-white pl-2 pr-3.5 text-[#0b1512]">
-                  <Image src="/img/chesscom_logo.png" alt="" width={26} height={26} />Chess.com
-                </span>
-                <span className="flex min-h-11 items-center gap-2 rounded-full border border-white/30 pl-2 pr-3.5 opacity-70">
-                  <Image src="/img/lichess_logo.png" alt="" width={24} height={26} />Lichess, bientôt
-                </span>
+              <div className="flex flex-wrap gap-2 text-[14.5px] font-semibold" role="group" aria-label="Plateforme">
+                {(Object.keys(PLATFORMS) as Platform[]).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={platform === value}
+                    onClick={() => setPlatform(value)}
+                    className={`flex min-h-11 items-center gap-2 rounded-full border pl-2 pr-3.5 ${platform === value ? 'border-white bg-white text-[#0b1512]' : 'border-white/30 hover:bg-white/10'}`}
+                  >
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-white">
+                      <Image src={`/img/${value}_logo.png`} alt="" width={22} height={22} />
+                    </span>
+                    {PLATFORMS[value]}
+                  </button>
+                ))}
               </div>
               <form className="flex flex-wrap gap-2.5 sm:flex-nowrap" onSubmit={search}>
                 <input
                   className="input"
-                  aria-label="Pseudo Chess.com"
-                  placeholder="Pseudo Chess.com"
+                  aria-label={`Pseudo ${PLATFORMS[platform]}`}
+                  placeholder={`Pseudo ${PLATFORMS[platform]}`}
                   autoCapitalize="none"
                   autoCorrect="off"
                   value={username}

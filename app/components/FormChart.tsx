@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { OUTCOME_LABEL } from '@/app/components/ui/games';
-import { TIME_CLASSES, describeTally, formatDate, tally, type Outcome, type PlayedGame } from '@/lib/chess/games';
+import { describeTally, formatDate, tally, timeClassLabel, type Outcome, type PlayedGame } from '@/lib/chess/games';
 
 const BAR: Record<Outcome, string> = { win: 'form-win', draw: 'form-draw', loss: 'form-loss' };
 
@@ -38,7 +38,7 @@ export default function FormChart({ games }: { games: PlayedGame[] }) {
           <>
             <b className="block">{describeTally(tally(games))}</b>
             <span className="hint">
-              {games.length} dernières parties en {TIME_CLASSES[games[0].timeClass]}. Touche la courbe pour les détails.
+              {games.length} dernières parties en {timeClassLabel(games[0].timeClass, games[0].platform)}. Touche la courbe pour les détails.
             </span>
           </>
         )}

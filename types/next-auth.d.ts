@@ -21,6 +21,7 @@ declare module "next-auth/jwt" {
     interface JWT {
         id: string;
         chesscom_username?: string;
+        lichess_username?: string;
         plan?: string;
         subscriptionStatus?: string;
         trialEnd?: string | null;
