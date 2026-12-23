@@ -133,6 +133,11 @@ export function tally(games: Pick<PlayedGame, 'outcome'>[]): Tally {
   return result;
 }
 
+const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+export const describeTally = ({ wins, draws, losses }: Tally) =>
+  `${plural(wins, 'victoire')}, ${plural(draws, 'nulle')}, ${plural(losses, 'défaite')}`;
+
 export function longestStreak(games: Pick<PlayedGame, 'outcome'>[], outcome: Outcome): number {
   let best = 0;
   let current = 0;

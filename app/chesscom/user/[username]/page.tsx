@@ -4,17 +4,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Loading, Notice, OutcomeBar, Panel } from '@/app/components/ui';
-import { GameList, OUTCOME_LABEL, POINT, SQUARE, TimeClassIcon } from '@/app/components/ui/games';
+import FormChart from '@/app/components/FormChart';
+import { GameList, TimeClassIcon } from '@/app/components/ui/games';
 import { Rook } from '@/app/components/ui/Logo';
 import {
   TIME_CLASSES,
   fetchJson,
   fetchRecentGames,
-  formatDate,
   percent,
   playerUrl,
   signed,
-  tally,
   type PlayedGame,
 } from '@/lib/chess/games';
 
@@ -32,7 +31,9 @@ interface ModeStats {
 
 const MODES = ['bullet', 'blitz', 'rapid'] as const;
 const DAY = 24 * 60 * 60 * 1000;
-const BOARD_SIZE = 64;
+const FORM_SIZE = 30; // parties affichées sur la courbe
+
+type Mode = (typeof MODES)[number];
 
 function countryName(url?: string) {
   const code = url?.split('/').pop();
@@ -43,12 +44,14 @@ function countryName(url?: string) {
   }
 }
 
-/** Écart entre l'Elo actuel et celui d'il y a 30 jours. */
+const isMode = (value: string): value is Mode => (MODES as readonly string[]).includes(value);
+
+/** Écart entre l'Elo actuel et celui d'il y a 30 jours, ou null sans partie sur la période. */
 function monthlyChange(games: PlayedGame[], mode: string, current: number) {
   const played = games.filter((game) => game.timeClass === mode);
   const start = Date.now() - 30 * DAY;
   const recent = played.filter((game) => game.endTime >= start);
-  if (recent.length === 0) return 0;
+  if (recent.length === 0) return null;
   const before = played.filter((game) => game.endTime < start).at(-1) ?? recent[0];
   return current - before.rating;
 }
@@ -60,7 +63,7 @@ export default function UserPage() {
   const [games, setGames] = useState<PlayedGame[] | null>(null);
   const [gamesError, setGamesError] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<PlayedGame | null>(null);
+  const [chosen, setChosen] = useState<Mode | null>(null);
 
   useEffect(() => {
     if (!username) return;
@@ -77,7 +80,7 @@ export default function UserPage() {
       })
       .catch((err: Error) => !cancelled && setError(err.message));
 
-    fetchRecentGames(username, { count: BOARD_SIZE, since: Date.now() - 30 * DAY })
+    fetchRecentGames(username, { count: 64, since: Date.now() - 90 * DAY })
       .then((recent) => !cancelled && setGames(recent))
       .catch(() => {
         if (cancelled) return;
@@ -101,14 +104,16 @@ export default function UserPage() {
   }
   if (!player) return <Loading>Chargement du profil…</Loading>;
 
-  const board = (games ?? []).slice(-BOARD_SIZE);
-  const results = tally(board);
+  const played = games ?? [];
+  // Par défaut, la cadence jouée en dernier
+  const mode = chosen ?? MODES.find((value) => value === played.filter((game) => isMode(game.timeClass)).at(-1)?.timeClass) ?? 'blitz';
+  const form = played.filter((game) => game.timeClass === mode).slice(-FORM_SIZE);
   const country = countryName(player.country);
 
   return (
     <div className="page">
       <section className="profile jade">
-        <div className="grid content-between gap-6 p-5 sm:p-7">
+        <div className="grid content-between gap-6 p-5 sm:p-7 md:!pr-0">
           <div className="flex items-center gap-4">
             {player.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -124,67 +129,36 @@ export default function UserPage() {
             </div>
           </div>
 
-          <div>
-            {MODES.map((mode) => {
-              const rating = stats[`chess_${mode}`]?.last?.rating;
+          <div className="grid gap-1.5" role="group" aria-label="Cadence affichée">
+            {MODES.map((value) => {
+              const rating = stats[`chess_${value}`]?.last?.rating;
+              const change = rating && games && !gamesError ? monthlyChange(games, value, rating) : undefined;
               return (
-                <div key={mode} className="grid grid-cols-[minmax(0,1fr)_auto_96px] items-baseline gap-3.5 border-t border-white/15 py-3">
-                  <span className="flex items-center gap-2.5 self-center">
-                    <TimeClassIcon timeClass={mode} />
-                    {TIME_CLASSES[mode]}
+                <button key={value} type="button" className="mode-row" aria-pressed={value === mode} onClick={() => setChosen(value)}>
+                  <span className="flex items-center gap-2.5 font-semibold">
+                    <TimeClassIcon timeClass={value} />
+                    {TIME_CLASSES[value]}
                   </span>
-                  <span className="figure text-3xl">{rating ?? '–'}</span>
+                  <span className="figure text-[28px]">{rating ?? '–'}</span>
                   <span className="hint text-right">
-                    {rating && games && !gamesError ? `${signed(monthlyChange(games, mode, rating))} en 30 j` : ''}
+                    {change === undefined ? '' : change === null ? 'Pas joué ce mois' : `${signed(change)} ce mois`}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
-
-          <div className="grid min-h-[92px] content-start gap-1 rounded-2xl bg-white/10 px-3.5 py-3" aria-live="polite">
-            {selected ? (
-              <>
-                <b>
-                  {OUTCOME_LABEL[selected.outcome]} contre {selected.opponent} ({selected.opponentRating})
-                </b>
-                <span className="hint">
-                  {TIME_CLASSES[selected.timeClass] ?? selected.timeClass} avec les {selected.isWhite ? 'blancs' : 'noirs'},{' '}
-                  {selected.reason}, {formatDate(selected.endTime)}. Elo après la partie : {selected.rating}.{' '}
-                  <a className="underline" href={selected.url} target="_blank" rel="noopener noreferrer">Voir la partie</a>
-                </span>
-              </>
-            ) : games === null ? (
-              <span className="hint">Chargement des parties…</span>
-            ) : gamesError ? (
-              <span className="hint">Les parties n&apos;ont pas pu être chargées. Recharge la page pour réessayer.</span>
-            ) : results.total === 0 ? (
-              <span className="hint">Aucune partie récente.</span>
-            ) : (
-              <>
-                <b>{results.wins} victoires, {results.draws} nulles, {results.losses} défaites</b>
-                <span className="hint">Sur les {results.total} dernières parties. Touche une case pour voir la partie.</span>
-              </>
-            )}
-          </div>
         </div>
 
-        <div className="board">
-          {board.map((game) => (
-            <button
-              key={game.url}
-              type="button"
-              className={`square ${SQUARE[game.outcome]}`}
-              aria-pressed={selected?.url === game.url}
-              aria-label={`${OUTCOME_LABEL[game.outcome]} contre ${game.opponent}, ${formatDate(game.endTime)}`}
-              onClick={() => setSelected(game)}
-            >
-              {POINT[game.outcome]}
-            </button>
-          ))}
-          {Array.from({ length: BOARD_SIZE - board.length }, (_, index) => (
-            <span key={index} className="square square-empty" />
-          ))}
+        <div className="profile-chart">
+          {games === null ? (
+            <p className="hint m-auto" role="status">Chargement des parties…</p>
+          ) : gamesError ? (
+            <p className="hint m-auto">Les parties n&apos;ont pas pu être chargées. Recharge la page pour réessayer.</p>
+          ) : form.length < 2 ? (
+            <p className="hint m-auto text-center">Pas assez de parties récentes en {TIME_CLASSES[mode]}.</p>
+          ) : (
+            <FormChart key={mode} games={form} />
+          )}
         </div>
       </section>
 
@@ -223,9 +197,9 @@ export default function UserPage() {
         })}
       </div>
 
-      {board.length > 0 && (
+      {played.length > 0 && (
         <Panel title="Dernières parties" action={<Link className="btn" href={`/chesscom/user/${username}/games`}>Toutes les parties</Link>}>
-          <GameList games={board.slice(-6).reverse()} />
+          <GameList games={played.slice(-6).reverse()} />
         </Panel>
       )}
     </div>

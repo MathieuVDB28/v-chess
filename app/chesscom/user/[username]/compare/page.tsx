@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Loading, Notice, OutcomeBar, OutcomeLegend, PageHead, Panel, Segmented } from '@/app/components/ui';
-import { GameList, Strip } from '@/app/components/ui/games';
+import { FormStrip, GameList } from '@/app/components/ui/games';
 import {
   TIME_CLASSES,
   fetchArchive,
@@ -200,7 +200,7 @@ export default function ComparePage() {
           />
 
           <Panel title="Le match, partie après partie">
-            <Strip games={shown} />
+            <FormStrip games={shown} />
             <OutcomeLegend />
             <dl className="facts">
               <div><dt>Taux de victoire</dt><dd>{percent(results.wins, results.total)} %</dd></div>
